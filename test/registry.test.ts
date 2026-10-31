@@ -48,3 +48,37 @@ test("a project file and a four-section plan are accepted", () => {
     },
   })
 })
+
+test("a board name that cannot be one repository segment is illegal", () => {
+  for (const [path, name] of [
+    ["projects/.yaml", ""],
+    ["projects/..yaml", "."],
+    ["projects/...yaml", ".."],
+    ["projects/a/b.yaml", "a/b"],
+  ] as const) {
+    assert.deepEqual(acceptProject(path, widgetYaml, { board: null, repo: { exists: false, appInstalled: false } }, settings), {
+      ok: false,
+      refusal: { code: "board_name_illegal", name },
+    })
+  }
+})
+
+test("a file that is not the project shape is malformed", () => {
+  const cases = [
+    ["projects/widget.yml", widgetYaml],
+    ["projects/widget.yaml", widgetYaml.replace('board_id: "84"', "board_id: 84")],
+    ["projects/widget.yaml", widgetYaml.replace("repo: shopup-vip/widget", "repo: shopup-vip/other")],
+    ["projects/widget.yaml", widgetYaml.replace("setup: npm ci", 'setup: ""')],
+    ["projects/widget.yaml", "token_cap: 0\n" + widgetYaml],
+    ["projects/widget.yaml", "board_repo: other/elsewhere\n" + widgetYaml],
+    ["projects/widget.yaml", widgetYaml.replace("timeout_seconds: 30", "timeout_seconds: 0")],
+    ["projects/widget.yaml", widgetYaml.replace("timeout_seconds: 30", "timeout_seconds: 30\n  env:\n    TOKEN: 1")],
+    ["projects/widget.yaml", widgetYaml.replace("timeout_seconds: 30", 'timeout_seconds: 30\n  services:\n    - ""')],
+  ] as const
+  for (const [path, text] of cases) {
+    assert.deepEqual(acceptProject(path, text, widgetEvidence, settings), {
+      ok: false,
+      refusal: { code: "project_malformed" },
+    })
+  }
+})
