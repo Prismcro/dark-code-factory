@@ -44,7 +44,9 @@ async function main(): Promise<void> {
     },
     body: JSON.stringify({ name: write.name, text: write.text, type: write.type }),
   })
+  const body = await response.text()
   if (!response.ok) {
+    process.stderr.write(`${response.status} ${response.statusText}\n${body}\n`)
     process.exitCode = 1
   }
 }
