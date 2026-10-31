@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { decideClaim } from "../src/registry/claim.ts"
 import { parsePlan } from "../src/registry/plan.ts"
 import { acceptProject, checkClaimPin } from "../src/registry/project.ts"
 import {
+  claimSituation,
   planMarkdown,
   settings,
   widgetEvidence,
@@ -214,4 +216,31 @@ test("a plan with Windows line endings has the same four sections", () => {
 
 test("a plan with a leading byte-order mark has the same four sections", () => {
   assert.deepEqual(parsePlan("\uFEFF" + planMarkdown), parsePlan(planMarkdown))
+})
+
+test("an open lock on a ready ticket is a claim", () => {
+  assert.deepEqual(decideClaim(claimSituation), { move: "claim" })
+})
+
+test("a claimed row with a good handoff dispatches and sets In Progress", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      board: { id: "999", name: "widget" },
+    }),
+    { move: "dispatch", setInProgress: true },
+  )
+})
+
+test("an open lock is a claim even when the pin and the handoff would fail", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      board: { id: "84", name: "renamed" },
+      handoff: { status: "unavailable" },
+      unadvanceable: true,
+    }),
+    { move: "claim" },
+  )
 })

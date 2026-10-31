@@ -53,3 +53,41 @@ export type Plan = {
 export type PlanResult =
   | { ok: true; plan: Plan }
   | { ok: false; refusal: { code: "duplicate_section"; section: string } | { code: "missing_section"; sections: string[] } }
+
+export type ClaimRow =
+  | { status: "none"; lock: "open" | "lost" }
+  | { status: "claimed" }
+  | { status: "dispatched"; jobBound: boolean }
+
+export type HandoffView =
+  | { status: "ok" }
+  | { status: "unavailable" }
+  | { status: "missing_section"; sections: string[] }
+  | { status: "duplicate_section"; section: string }
+
+export type HandoffFault =
+  | { code: "handoff_unavailable" }
+  | { code: "missing_section"; sections: string[] }
+  | { code: "duplicate_section"; section: string }
+
+export type ClaimSituation = {
+  registered: { repo: string } | null
+  row: ClaimRow
+  column: "ready_to_build" | "other"
+  board: Board | null
+  owner: string
+  handoff: HandoffView
+  architectureReturnsUsed: number
+  unadvanceable: boolean
+}
+
+export type ClaimMove =
+  | { move: "ignore" }
+  | { move: "claim" }
+  | { move: "release"; deleteRow: boolean }
+  | { move: "return_to_architecture"; fault: HandoffFault }
+  | {
+      move: "escalate"
+      fault: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } | HandoffFault
+    }
+  | { move: "dispatch"; setInProgress: boolean }

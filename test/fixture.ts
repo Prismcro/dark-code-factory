@@ -1,3 +1,5 @@
+import type { ClaimSituation } from "../src/registry/types.ts"
+
 export const settings = {
   owner: "shopup-vip",
   factoryRepo: "shopup-vip/dark-code-factory",
@@ -46,3 +48,14 @@ GET /health returns 200
 # Allowed paths
 src/**
 `
+
+export const claimSituation: ClaimSituation = {
+  registered: { repo: "shopup-vip/widget" },
+  row: { status: "none", lock: "open" },
+  column: "ready_to_build",
+  board: { id: "84", name: "widget" },
+  owner: settings.owner,
+  handoff: { status: "ok" },
+  architectureReturnsUsed: 0,
+  unadvanceable: false,
+}
