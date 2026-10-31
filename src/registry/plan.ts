@@ -5,7 +5,7 @@ const headings = ["PRD", "Architecture", "Done when", "Allowed paths"] as const
 type Heading = (typeof headings)[number]
 
 export function parsePlan(markdown: string): PlanResult {
-  const text = markdown.replace(/\r\n?/g, "\n")
+  const text = markdown.replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "")
   const bodies = new Map<Heading, string>()
   let current: Heading | null = null
   let lines: string[] = []
