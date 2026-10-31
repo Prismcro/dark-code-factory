@@ -36,5 +36,8 @@ export function decideClaim(situation: ClaimSituation): ClaimMove {
     }
     return { move: "dispatch", setInProgress: true }
   }
-  throw new Error("not implemented")
+  if (situation.row.jobBound) return { move: "ignore" }
+  if (situation.registered === null) return { move: "release", deleteRow: true }
+  if (situation.unadvanceable) return { move: "release", deleteRow: true }
+  return { move: "dispatch", setInProgress: false }
 }

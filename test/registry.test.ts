@@ -358,3 +358,52 @@ test("two spent architecture returns still return, and the third escalates", () 
     fault: { code: "handoff_unavailable" },
   })
 })
+
+test("a bound job is ignored even when the row is unadvanceable", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      registered: null,
+      row: { status: "dispatched", jobBound: true },
+      column: "other",
+      handoff: { status: "unavailable" },
+      unadvanceable: true,
+    }),
+    { move: "ignore" },
+  )
+})
+
+test("a dispatched row on an unregistered board releases and deletes the row", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      registered: null,
+      row: { status: "dispatched", jobBound: false },
+    }),
+    { move: "release", deleteRow: true },
+  )
+})
+
+test("an unadvanceable dispatched row with no job releases and deletes the row", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "dispatched", jobBound: false },
+      unadvanceable: true,
+    }),
+    { move: "release", deleteRow: true },
+  )
+})
+
+test("an unbound dispatched row dispatches again even when the column and the handoff are bad", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "dispatched", jobBound: false },
+      column: "other",
+      board: { id: "84", name: "renamed" },
+      handoff: { status: "unavailable" },
+    }),
+    { move: "dispatch", setInProgress: false },
+  )
+})
