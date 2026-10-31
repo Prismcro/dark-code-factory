@@ -159,3 +159,51 @@ test("claim refuses a renamed board without changing the pin", () => {
     refusal: { code: "pin_mismatch", repo: "shopup-vip/widget", expected: "shopup-vip/renamed" },
   })
 })
+
+test("a blank section is missing, and every missing heading is named", () => {
+  assert.deepEqual(
+    parsePlan("# PRD\n\n# Architecture\nOne page.\n# Done when\n \n# Allowed paths\nsrc/**\n"),
+    { ok: false, refusal: { code: "missing_section", sections: ["PRD", "Done when"] } },
+  )
+})
+
+test("a heading that is not the exact title does not fill the section", () => {
+  const markdown = planMarkdown.replace("# Done when", "# Done When").replace("# PRD", "# PRD ")
+  assert.deepEqual(parsePlan(markdown), {
+    ok: false,
+    refusal: { code: "missing_section", sections: ["PRD", "Done when"] },
+  })
+})
+
+test("the first repeated heading is a duplicate section", () => {
+  const markdown = "# PRD\nOne.\n# PRD\nTwo.\n# Architecture\nA.\n"
+  assert.deepEqual(parsePlan(markdown), {
+    ok: false,
+    refusal: { code: "duplicate_section", section: "PRD" },
+  })
+})
+
+test("Done when is kept as text, and other headings stay in the body", () => {
+  const markdown = [
+    "Preamble stays out of every section.",
+    "## PRD",
+    "See the note.",
+    "### Note",
+    "still the PRD",
+    "# Architecture",
+    "One page.",
+    "# Done when",
+    "curl https://example.com",
+    "# Allowed paths",
+    "src/**",
+  ].join("\n")
+  assert.deepEqual(parsePlan(markdown), {
+    ok: true,
+    plan: {
+      prd: "See the note.\n### Note\nstill the PRD",
+      architecture: "One page.",
+      doneWhen: "curl https://example.com",
+      allowedPaths: "src/**",
+    },
+  })
+})
