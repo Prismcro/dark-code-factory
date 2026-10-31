@@ -7,7 +7,8 @@ terraform {
       version = ">= 5.8.3"
     }
     supabase = {
-      source = "supabase/supabase"
+      source  = "supabase/supabase"
+      version = "1.11.0"
     }
     random = {
       source = "hashicorp/random"

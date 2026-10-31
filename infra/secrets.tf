@@ -19,13 +19,14 @@ module "claude_api_key" {
 }
 
 resource "local_file" "claude_api_key" {
-  filename   = "${path.module}/.memory/claude_api_key.sha"
-  content    = module.claude_api_key.checksum
-  depends_on = [terraform_data.claude_api_key]
+  filename        = "${path.module}/.memory/claude_api_key.sha"
+  content         = module.claude_api_key.checksum
+  file_permission = "0600"
+  depends_on      = [terraform_data.claude_api_key]
 }
 
 resource "terraform_data" "claude_api_key" {
-  depends_on = [data.external.operator_tokens]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
 
   triggers_replace = {
     checksum = module.claude_api_key.checksum
@@ -34,6 +35,9 @@ resource "terraform_data" "claude_api_key" {
   provisioner "local-exec" {
     command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts CLAUDE_API_KEY claude_api_key"
     working_dir = abspath("${path.module}/..")
+    environment = {
+      TF_VAR_claude_api_key = var.claude_api_key
+    }
   }
 }
 
@@ -45,13 +49,14 @@ module "shopup_token" {
 }
 
 resource "local_file" "shopup_token" {
-  filename   = "${path.module}/.memory/shopup_token.sha"
-  content    = module.shopup_token.checksum
-  depends_on = [terraform_data.shopup_token]
+  filename        = "${path.module}/.memory/shopup_token.sha"
+  content         = module.shopup_token.checksum
+  file_permission = "0600"
+  depends_on      = [terraform_data.shopup_token]
 }
 
 resource "terraform_data" "shopup_token" {
-  depends_on = [data.external.operator_tokens]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
 
   triggers_replace = {
     checksum = module.shopup_token.checksum
@@ -60,6 +65,9 @@ resource "terraform_data" "shopup_token" {
   provisioner "local-exec" {
     command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts SHOPUP_TOKEN shopup_token"
     working_dir = abspath("${path.module}/..")
+    environment = {
+      TF_VAR_shopup_token = var.shopup_token
+    }
   }
 }
 
@@ -71,13 +79,14 @@ module "github_app_private_key" {
 }
 
 resource "local_file" "github_app_private_key" {
-  filename   = "${path.module}/.memory/github_app_private_key.sha"
-  content    = module.github_app_private_key.checksum
-  depends_on = [terraform_data.github_app_private_key]
+  filename        = "${path.module}/.memory/github_app_private_key.sha"
+  content         = module.github_app_private_key.checksum
+  file_permission = "0600"
+  depends_on      = [terraform_data.github_app_private_key]
 }
 
 resource "terraform_data" "github_app_private_key" {
-  depends_on = [data.external.operator_tokens]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
 
   triggers_replace = {
     checksum = module.github_app_private_key.checksum
@@ -86,6 +95,9 @@ resource "terraform_data" "github_app_private_key" {
   provisioner "local-exec" {
     command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts GITHUB_APP_PRIVATE_KEY github_app_private_key"
     working_dir = abspath("${path.module}/..")
+    environment = {
+      TF_VAR_github_app_private_key = var.github_app_private_key
+    }
   }
 }
 
@@ -97,13 +109,14 @@ module "supabase_db_password" {
 }
 
 resource "local_file" "supabase_db_password" {
-  filename   = "${path.module}/.memory/supabase_db_password.sha"
-  content    = module.supabase_db_password.checksum
-  depends_on = [terraform_data.supabase_db_password]
+  filename        = "${path.module}/.memory/supabase_db_password.sha"
+  content         = module.supabase_db_password.checksum
+  file_permission = "0600"
+  depends_on      = [terraform_data.supabase_db_password]
 }
 
 resource "terraform_data" "supabase_db_password" {
-  depends_on = [data.external.operator_tokens]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
 
   triggers_replace = {
     checksum = module.supabase_db_password.checksum
@@ -126,13 +139,14 @@ module "supabase_service_role_key" {
 }
 
 resource "local_file" "supabase_service_role_key" {
-  filename   = "${path.module}/.memory/supabase_service_role_key.sha"
-  content    = module.supabase_service_role_key.checksum
-  depends_on = [terraform_data.supabase_service_role_key]
+  filename        = "${path.module}/.memory/supabase_service_role_key.sha"
+  content         = module.supabase_service_role_key.checksum
+  file_permission = "0600"
+  depends_on      = [terraform_data.supabase_service_role_key]
 }
 
 resource "terraform_data" "supabase_service_role_key" {
-  depends_on = [data.external.operator_tokens]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
 
   triggers_replace = {
     checksum = module.supabase_service_role_key.checksum

@@ -20,6 +20,12 @@ data "supabase_apikeys" "factory" {
   project_ref = supabase_project.factory.id
 }
 
+# url is pool mode to connection string. Session mode is the IPv4 path.
+# The direct host db.<ref>.supabase.co is IPv6-only.
+data "supabase_pooler" "factory" {
+  project_ref = supabase_project.factory.id
+}
+
 resource "terraform_data" "vector" {
   depends_on = [supabase_project.factory]
 
@@ -28,11 +34,33 @@ resource "terraform_data" "vector" {
   }
 
   provisioner "local-exec" {
-    command     = "psql -h db.${supabase_project.factory.id}.supabase.co -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -f infra/vector.sql"
+    command     = <<-EOT
+      set -eu
+      if [ -z "$SUPABASE_SESSION_POOLER_URL" ]; then
+        echo "the direct database host is IPv6-only and the IPv4 add-on or the session pooler is required" >&2
+        exit 1
+      fi
+      after_at="$${SUPABASE_SESSION_POOLER_URL##*@}"
+      host="$${after_at%%:*}"
+      port="$${after_at#*:}"
+      port="$${port%%/*}"
+      case "$port" in
+        ''|*[!0-9]*)
+          echo "supabase session pooler connection string has no port" >&2
+          exit 1
+          ;;
+      esac
+      if [ -z "$host" ]; then
+        echo "supabase session pooler connection string has no host" >&2
+        exit 1
+      fi
+      psql -h "$host" -p "$port" -U "postgres.${supabase_project.factory.id}" -d postgres -v ON_ERROR_STOP=1 -f infra/vector.sql
+    EOT
     working_dir = abspath("${path.module}/..")
     environment = {
-      PGPASSWORD = random_password.database.result
-      PGSSLMODE  = "require"
+      PGPASSWORD                  = random_password.database.result
+      PGSSLMODE                   = "require"
+      SUPABASE_SESSION_POOLER_URL = lookup(data.supabase_pooler.factory.url, "session", "")
     }
   }
 }

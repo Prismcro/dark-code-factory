@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process"
 import { createSign, randomBytes } from "node:crypto"
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import { join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
@@ -9,8 +9,6 @@ import { secretWrite } from "./put-worker-secret.ts"
 const infraDir = fileURLToPath(new URL("..", import.meta.url))
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url))
 const memoryDir = join(infraDir, ".memory")
-const idPath = join(memoryDir, "github_app_id")
-const installedPath = join(memoryDir, "github_app_installed")
 const manifestPath = join(infraDir, "app-manifest.json")
 const callbackHost = "127.0.0.1"
 const callbackPort = 17341
@@ -26,6 +24,54 @@ export function installationIsFactory(
   factoryRepository: string,
 ): boolean {
   return repositoryNames.includes(factoryRepository)
+}
+
+export function saveCreatedApp(dir: string, id: string, pem: string): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, "github_app_id"), id)
+  const pemPath = join(dir, "github_app_private_key.pem")
+  writeFileSync(pemPath, pem, { mode: 0o600 })
+  chmodSync(pemPath, 0o600)
+}
+
+export function savedPrivateKey(dir: string): string {
+  const path = join(dir, "github_app_private_key.pem")
+  return existsSync(path) ? readFileSync(path, "utf8") : ""
+}
+
+export function privateKeyForInstall(fromEnv: string, saved: string): string {
+  if (fromEnv !== "") return fromEnv
+  return saved
+}
+
+export function recordFactoryInstall(dir: string): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, "github_app_installed"), "ok")
+  const path = join(dir, "github_app_private_key.pem")
+  if (existsSync(path)) rmSync(path)
+}
+
+export function appendRepositoryPage(
+  names: readonly string[],
+  pageNames: readonly string[],
+  link: string | null,
+): { names: string[]; next: string | null } {
+  return { names: [...names, ...pageNames], next: nextPageUrl(link) }
+}
+
+function nextPageUrl(linkHeader: string | null): string | null {
+  if (linkHeader === null || linkHeader === "") return null
+  for (const part of linkHeader.split(",")) {
+    if (!part.includes('rel="next"')) continue
+    const match = /<([^>]+)>/.exec(part)
+    if (match?.[1]) return match[1]
+  }
+  return null
+}
+
+function readAppId(dir: string): string {
+  const path = join(dir, "github_app_id")
+  return existsSync(path) ? readFileSync(path, "utf8").trim() : ""
 }
 
 type CallbackServer = {
@@ -175,7 +221,11 @@ function appJwt(appId: string, pem: string): string {
   return `${unsigned}.${signer.sign(pem).toString("base64url")}`
 }
 
-async function githubJson<T>(method: string, url: string, token: string): Promise<T> {
+async function githubFetch(
+  method: string,
+  url: string,
+  token: string,
+): Promise<{ ok: boolean; status: number; body: string; link: string | null }> {
   const response = await fetch(url, {
     method,
     headers: {
@@ -185,11 +235,20 @@ async function githubJson<T>(method: string, url: string, token: string): Promis
       "X-GitHub-Api-Version": "2022-11-28",
     },
   })
-  const body = await response.text()
+  return {
+    ok: response.ok,
+    status: response.status,
+    body: await response.text(),
+    link: response.headers.get("link"),
+  }
+}
+
+async function githubJson<T>(method: string, url: string, token: string): Promise<T> {
+  const response = await githubFetch(method, url, token)
   if (!response.ok) {
     throw new Error(`GitHub ${method} ${new URL(url).pathname} returned ${response.status}`)
   }
-  return JSON.parse(body) as T
+  return JSON.parse(response.body) as T
 }
 
 async function appSlug(appId: string, pem: string): Promise<string> {
@@ -204,25 +263,39 @@ async function appSlug(appId: string, pem: string): Promise<string> {
 
 async function listInstallationRepositoryNames(appId: string, pem: string): Promise<string[]> {
   const jwt = appJwt(appId, pem)
+  // ponytail: one page of 100 installations. Upgrade by following Link rel="next".
   const installations = await githubJson<Array<{ id: number }>>(
     "GET",
     "https://api.github.com/app/installations?per_page=100",
     jwt,
   )
-  const names: string[] = []
+  let names: string[] = []
   for (const installation of installations) {
     const access = await githubJson<{ token: string }>(
       "POST",
       `https://api.github.com/app/installations/${installation.id}/access_tokens`,
       jwt,
     )
-    // ponytail: one page of 100 repositories. Upgrade by following Link rel="next".
-    const page = await githubJson<{ repositories: Array<{ full_name: string }> }>(
-      "GET",
-      "https://api.github.com/installation/repositories?per_page=100",
-      access.token,
-    )
-    for (const repository of page.repositories) names.push(repository.full_name)
+    const seen = new Set<string>()
+    let url: string | null = "https://api.github.com/installation/repositories?per_page=100"
+    while (url !== null && !seen.has(url)) {
+      seen.add(url)
+      const response = await githubFetch("GET", url, access.token)
+      if (!response.ok) {
+        throw new Error(`GitHub GET ${new URL(url).pathname} returned ${response.status}`)
+      }
+      const page = JSON.parse(response.body) as { repositories: Array<{ full_name: string }> }
+      const merged = appendRepositoryPage(
+        names,
+        page.repositories.map((repository) => repository.full_name),
+        response.link,
+      )
+      names = merged.names
+      url = merged.next
+      if (url !== null && !url.startsWith("https://api.github.com/")) {
+        throw new Error("GitHub next page is not on api.github.com")
+      }
+    }
   }
   return names
 }
@@ -254,8 +327,7 @@ async function createFromManifest(
     throw new Error("GitHub manifest callback was missing the code")
   }
   const created = await exchangeManifest(code)
-  mkdirSync(memoryDir, { recursive: true })
-  writeFileSync(idPath, created.id)
+  saveCreatedApp(memoryDir, created.id, created.pem)
   putWorkerSecret("GITHUB_APP_PRIVATE_KEY", created.pem)
   putWorkerSecret("GITHUB_APP_ID", created.id)
   return created
@@ -288,13 +360,12 @@ async function confirmFactoryInstall(
   if (!installationIsFactory(names, factoryRepository)) {
     throw new Error(`installation does not include ${factoryRepository}`)
   }
-  mkdirSync(memoryDir, { recursive: true })
-  writeFileSync(installedPath, "ok")
+  recordFactoryInstall(memoryDir)
 }
 
 async function main(): Promise<void> {
-  const appIdOnDisk = existsSync(idPath) ? readFileSync(idPath, "utf8").trim() : ""
-  const step = githubAppStep(appIdOnDisk, existsSync(installedPath))
+  const appIdOnDisk = readAppId(memoryDir)
+  const step = githubAppStep(appIdOnDisk, existsSync(join(memoryDir, "github_app_installed")))
   if (step === "skip") return
 
   const githubOwner = process.env.TF_VAR_github_owner ?? ""
@@ -304,9 +375,17 @@ async function main(): Promise<void> {
   }
 
   let id = appIdOnDisk
-  let pem = step === "install" ? (process.env.TF_VAR_github_app_private_key ?? "") : ""
-  if (step === "install" && pem === "") {
-    throw new Error("TF_VAR_github_app_private_key is required to confirm the installation")
+  let pem = ""
+  if (step === "install") {
+    pem = privateKeyForInstall(
+      process.env.TF_VAR_github_app_private_key ?? "",
+      savedPrivateKey(memoryDir),
+    )
+    if (pem === "") {
+      throw new Error(
+        "the saved GitHub App private key is missing; set TF_VAR_github_app_private_key to confirm the installation",
+      )
+    }
   }
   const server = await startCallbackServer()
   try {

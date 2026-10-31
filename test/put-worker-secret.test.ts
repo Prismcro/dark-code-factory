@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { fileURLToPath } from "node:url"
-import { secretWrite } from "../infra/scripts/put-worker-secret.ts"
+import { putSecret, secretWrite } from "../infra/scripts/put-worker-secret.ts"
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url))
 
@@ -34,6 +34,88 @@ it("does not declare a destroyable Worker secret", () => {
   assert.equal(secretsTf.includes("claude_api_key.sha"), true)
   assert.equal(secretsTf.includes("shopup_token.sha"), true)
   assert.equal(secretsTf.includes("github_app_private_key.sha"), true)
+
+  const operatorSecrets = [
+    ["claude_api_key", "CLAUDE_API_KEY"],
+    ["shopup_token", "SHOPUP_TOKEN"],
+    ["github_app_private_key", "GITHUB_APP_PRIVATE_KEY"],
+  ] as const
+  for (const [tfVar, secretName] of operatorSecrets) {
+    const block = resourceBlock(secretsTf, "terraform_data", tfVar)
+    assert.match(block, /triggers_replace\s*=/)
+    assert.match(
+      block,
+      new RegExp(
+        `node --experimental-strip-types infra/scripts/put-worker-secret\\.ts ${secretName} ${tfVar}`,
+      ),
+    )
+    assert.match(block, new RegExp(`TF_VAR_${tfVar}\\s*=\\s*var\\.${tfVar}`))
+    assert.match(block, /cloudflare_workers_script\.factory/)
+    const file = resourceBlock(secretsTf, "local_file", tfVar)
+    assert.match(file, /file_permission\s*=\s*"0600"/)
+  }
+  for (const name of ["supabase_db_password", "supabase_service_role_key"]) {
+    assert.match(resourceBlock(secretsTf, "terraform_data", name), /cloudflare_workers_script\.factory/)
+    assert.match(resourceBlock(secretsTf, "local_file", name), /file_permission\s*=\s*"0600"/)
+  }
+})
+
+function resourceBlock(source: string, type: string, name: string): string {
+  const marker = `resource "${type}" "${name}" {`
+  const start = source.indexOf(marker)
+  assert.notEqual(start, -1, `missing ${marker}`)
+  const rest = source.slice(start + marker.length)
+  const next = rest.search(/\nresource "/)
+  return marker + (next === -1 ? rest : rest.slice(0, next))
+}
+
+it("puts the secret and drains a failed response", async () => {
+  const response = new Response("denied", { status: 502, statusText: "Bad Gateway" })
+  let seenUrl = ""
+  let seenAuthorization: string | null = null
+  const fetchImpl: typeof fetch = async (input, init) => {
+    seenUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+    seenAuthorization = new Headers(init?.headers).get("authorization")
+    return response
+  }
+  const code = await putSecret(
+    { method: "PUT", name: "CLAUDE_API_KEY", text: "sk-new", type: "secret_text" },
+    "account-id",
+    "token-value",
+    fetchImpl,
+  )
+  assert.equal(
+    seenUrl,
+    "https://api.cloudflare.com/client/v4/accounts/account-id/workers/scripts/dark-code-factory/secrets",
+  )
+  assert.equal(seenAuthorization, "Bearer token-value")
+  assert.equal(response.bodyUsed, true)
+  assert.notEqual(code, 0)
+})
+
+it("writes the missing name to stderr", () => {
+  const script = join(repoRoot, "infra/scripts/put-worker-secret.ts")
+  const run = (args: string[], env: NodeJS.ProcessEnv = process.env) =>
+    spawnSync(process.execPath, ["--experimental-strip-types", script, ...args], {
+      encoding: "utf8",
+      env,
+    })
+
+  const noArgs = run([])
+  assert.equal(noArgs.status, 1)
+  assert.match(noArgs.stderr ?? "", /missing secret name/)
+
+  const oneArg = run(["CLAUDE_API_KEY"])
+  assert.equal(oneArg.status, 1)
+  assert.match(oneArg.stderr ?? "", /missing tf var name/)
+
+  const env: NodeJS.ProcessEnv = { ...process.env, TF_VAR_claude_api_key: "sk-new" }
+  delete env.TF_VAR_cloudflare_account_id
+  delete env.CLOUDFLARE_API_TOKEN
+  const noToken = run(["CLAUDE_API_KEY", "claude_api_key"], env)
+  assert.equal(noToken.status, 1)
+  assert.match(noToken.stderr ?? "", /missing TF_VAR_cloudflare_account_id/)
+  assert.match(noToken.stderr ?? "", /missing CLOUDFLARE_API_TOKEN/)
 })
 
 it("fails before writing checksums when an operator token is missing", () => {
@@ -64,7 +146,7 @@ function stageRootModule(): { root: string; moduleDir: string } {
   const moduleDir = join(root, "infra")
   mkdirSync(join(moduleDir, "modules", "checksum"), { recursive: true })
   mkdirSync(join(moduleDir, "scripts"), { recursive: true })
-  for (const file of ["versions.tf", "variables.tf", "secrets.tf", "supabase.tf", "github.tf"]) {
+  for (const file of ["versions.tf", "variables.tf", "secrets.tf", "supabase.tf", "github.tf", "worker.tf", "worker.js"]) {
     cpSync(join(repoRoot, "infra", file), join(moduleDir, file))
   }
   cpSync(

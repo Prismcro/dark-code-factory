@@ -11,7 +11,7 @@ it("returns an empty 404", async () => {
 
 it("keeps secret bindings and does not declare one", () => {
   const workerTf = readFileSync(new URL("../infra/worker.tf", import.meta.url), "utf8")
-  assert.equal(workerTf.includes('keep_bindings = ["secret_text"]'), true)
+  assert.match(workerTf, /keep_bindings\s*=\s*\[\s*"secret_text"\s*\]/)
   assert.equal(workerTf.includes('type = "secret_text"'), false)
 })
 
@@ -21,4 +21,9 @@ it("enables vector without rotating the database password", () => {
   assert.equal(sql, "create extension if not exists vector with schema extensions;\n")
   assert.equal(supabaseTf.includes("random_password"), true)
   assert.equal(supabaseTf.includes("keepers"), false)
+  assert.match(supabaseTf, /data "supabase_pooler" "factory"/)
+  assert.match(supabaseTf, /lookup\(data\.supabase_pooler\.factory\.url, "session"/)
+  assert.match(supabaseTf, /postgres\.\$\{supabase_project\.factory\.id\}/)
+  assert.equal(supabaseTf.includes("db.${supabase_project.factory.id}.supabase.co"), false)
+  assert.equal(supabaseTf.includes("aws-0-"), false)
 })
