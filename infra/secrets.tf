@@ -1,3 +1,16 @@
+# Read during plan. A missing token fails before checksum files or terraform_data change.
+# The program reads the process environment and returns only "ok", never the token values.
+data "external" "operator_tokens" {
+  program = ["sh", "-c", <<EOT
+if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+  echo "CLOUDFLARE_API_TOKEN and SUPABASE_ACCESS_TOKEN are required" >&2
+  exit 1
+fi
+echo '{"ok":"true"}'
+EOT
+  ]
+}
+
 module "claude_api_key" {
   source = "./modules/checksum"
 
@@ -12,6 +25,8 @@ resource "local_file" "claude_api_key" {
 }
 
 resource "terraform_data" "claude_api_key" {
+  depends_on = [data.external.operator_tokens]
+
   triggers_replace = {
     checksum = module.claude_api_key.checksum
   }
@@ -36,6 +51,8 @@ resource "local_file" "shopup_token" {
 }
 
 resource "terraform_data" "shopup_token" {
+  depends_on = [data.external.operator_tokens]
+
   triggers_replace = {
     checksum = module.shopup_token.checksum
   }
@@ -60,6 +77,8 @@ resource "local_file" "github_app_private_key" {
 }
 
 resource "terraform_data" "github_app_private_key" {
+  depends_on = [data.external.operator_tokens]
+
   triggers_replace = {
     checksum = module.github_app_private_key.checksum
   }
