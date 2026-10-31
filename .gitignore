@@ -1,1 +1,6 @@
 node_modules/
+infra/.memory/
+*.tfstate
+*.tfstate.*
+*.tfvars
+**/.terraform/

@@ -1,0 +1,71 @@
+module "claude_api_key" {
+  source = "./modules/checksum"
+
+  value    = var.claude_api_key
+  previous = fileexists("${path.module}/.memory/claude_api_key.sha") ? file("${path.module}/.memory/claude_api_key.sha") : ""
+}
+
+resource "local_file" "claude_api_key" {
+  filename   = "${path.module}/.memory/claude_api_key.sha"
+  content    = module.claude_api_key.checksum
+  depends_on = [terraform_data.claude_api_key]
+}
+
+resource "terraform_data" "claude_api_key" {
+  triggers_replace = {
+    checksum = module.claude_api_key.checksum
+  }
+
+  provisioner "local-exec" {
+    command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts CLAUDE_API_KEY claude_api_key"
+    working_dir = abspath("${path.module}/..")
+  }
+}
+
+module "shopup_token" {
+  source = "./modules/checksum"
+
+  value    = var.shopup_token
+  previous = fileexists("${path.module}/.memory/shopup_token.sha") ? file("${path.module}/.memory/shopup_token.sha") : ""
+}
+
+resource "local_file" "shopup_token" {
+  filename   = "${path.module}/.memory/shopup_token.sha"
+  content    = module.shopup_token.checksum
+  depends_on = [terraform_data.shopup_token]
+}
+
+resource "terraform_data" "shopup_token" {
+  triggers_replace = {
+    checksum = module.shopup_token.checksum
+  }
+
+  provisioner "local-exec" {
+    command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts SHOPUP_TOKEN shopup_token"
+    working_dir = abspath("${path.module}/..")
+  }
+}
+
+module "github_app_private_key" {
+  source = "./modules/checksum"
+
+  value    = var.github_app_private_key
+  previous = fileexists("${path.module}/.memory/github_app_private_key.sha") ? file("${path.module}/.memory/github_app_private_key.sha") : ""
+}
+
+resource "local_file" "github_app_private_key" {
+  filename   = "${path.module}/.memory/github_app_private_key.sha"
+  content    = module.github_app_private_key.checksum
+  depends_on = [terraform_data.github_app_private_key]
+}
+
+resource "terraform_data" "github_app_private_key" {
+  triggers_replace = {
+    checksum = module.github_app_private_key.checksum
+  }
+
+  provisioner "local-exec" {
+    command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts GITHUB_APP_PRIVATE_KEY github_app_private_key"
+    working_dir = abspath("${path.module}/..")
+  }
+}

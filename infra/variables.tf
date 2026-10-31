@@ -1,0 +1,17 @@
+variable "claude_api_key" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+
+variable "shopup_token" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
+
+variable "github_app_private_key" {
+  type      = string
+  default   = ""
+  sensitive = true
+}
