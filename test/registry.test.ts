@@ -335,7 +335,14 @@ test("a short plan and a repeated section keep their own faults", () => {
       row: { status: "claimed" },
       handoff: { status: "missing_section", sections: ["Done when", "PRD"] },
     }),
-    { move: "return_to_architecture", fault: { code: "missing_section", sections: ["Done when", "PRD"] } },
+    {
+      move: "return_to_architecture",
+      fault: {
+        code: "missing_section",
+        sections: ["Done when", "PRD"],
+        categories: ["missing-done-when", "missing-prd"],
+      },
+    },
   )
   assert.deepEqual(
     decideClaim({
@@ -343,7 +350,22 @@ test("a short plan and a repeated section keep their own faults", () => {
       row: { status: "claimed" },
       handoff: { status: "duplicate_section", section: "PRD" },
     }),
-    { move: "return_to_architecture", fault: { code: "duplicate_section", section: "PRD" } },
+    { move: "return_to_architecture", fault: { code: "duplicate_section", section: "PRD", category: "duplicate-prd" } },
+  )
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      handoff: { status: "missing_section", sections: ["Allowed paths", "Architecture"] },
+    }),
+    {
+      move: "return_to_architecture",
+      fault: {
+        code: "missing_section",
+        sections: ["Allowed paths", "Architecture"],
+        categories: ["missing-allowed-paths", "missing-architecture"],
+      },
+    },
   )
 })
 
@@ -393,6 +415,39 @@ test("an unadvanceable dispatched row with no job releases and deletes the row",
     }),
     { move: "release", deleteRow: true },
   )
+})
+
+test("a negative or fractional architecture return count escalates", () => {
+  const unavailable = { ...claimSituation, row: { status: "claimed" as const }, handoff: { status: "unavailable" as const } }
+  for (const architectureReturnsUsed of [-1, 1.5]) {
+    assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed }), {
+      move: "escalate",
+      fault: { code: "handoff_unavailable" },
+    })
+  }
+})
+
+test("an unregistered board with a lost lock is ignored", () => {
+  assert.deepEqual(
+    decideClaim({ ...claimSituation, registered: null, row: { status: "none", lock: "lost" } }),
+    { move: "ignore" },
+  )
+})
+
+test("an impossible row status throws", () => {
+  assert.throws(
+    () => decideClaim({ ...claimSituation, row: { status: "published" } as never }),
+    /impossible row status/,
+  )
+})
+
+test("a good handoff still dispatches when the architecture returns are spent", () => {
+  for (const architectureReturnsUsed of [3, 4]) {
+    assert.deepEqual(
+      decideClaim({ ...claimSituation, row: { status: "claimed" }, architectureReturnsUsed }),
+      { move: "dispatch", setInProgress: true },
+    )
+  }
 })
 
 test("an unbound dispatched row dispatches again even when the column and the handoff are bad", () => {

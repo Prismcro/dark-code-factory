@@ -67,8 +67,16 @@ export type HandoffView =
 
 export type HandoffFault =
   | { code: "handoff_unavailable" }
-  | { code: "missing_section"; sections: string[] }
-  | { code: "duplicate_section"; section: string }
+  | {
+      code: "missing_section"
+      sections: string[]
+      categories: Array<"missing-prd" | "missing-architecture" | "missing-done-when" | "missing-allowed-paths">
+    }
+  | {
+      code: "duplicate_section"
+      section: string
+      category: "duplicate-prd" | "duplicate-architecture" | "duplicate-done-when" | "duplicate-allowed-paths"
+    }
 
 export type ClaimSituation = {
   registered: { repo: string } | null
