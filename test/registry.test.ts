@@ -297,3 +297,64 @@ test("a moved card releases even when the pin would mismatch", () => {
     { move: "release", deleteRow: true },
   )
 })
+
+test("a missing board escalates and spends nothing", () => {
+  assert.deepEqual(
+    decideClaim({ ...claimSituation, row: { status: "claimed" }, board: null }),
+    { move: "escalate", fault: { code: "board_missing" } },
+  )
+})
+
+test("a pin mismatch escalates even when the handoff is bad", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      board: { id: "84", name: "renamed" },
+      handoff: { status: "unavailable" },
+    }),
+    { move: "escalate", fault: { code: "pin_mismatch", repo: "shopup-vip/widget", expected: "shopup-vip/renamed" } },
+  )
+})
+
+test("a missing or unreadable handoff returns to architecture", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      handoff: { status: "unavailable" },
+    }),
+    { move: "return_to_architecture", fault: { code: "handoff_unavailable" } },
+  )
+})
+
+test("a short plan and a repeated section keep their own faults", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      handoff: { status: "missing_section", sections: ["Done when", "PRD"] },
+    }),
+    { move: "return_to_architecture", fault: { code: "missing_section", sections: ["Done when", "PRD"] } },
+  )
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      handoff: { status: "duplicate_section", section: "PRD" },
+    }),
+    { move: "return_to_architecture", fault: { code: "duplicate_section", section: "PRD" } },
+  )
+})
+
+test("two spent architecture returns still return, and the third escalates", () => {
+  const unavailable = { ...claimSituation, row: { status: "claimed" as const }, handoff: { status: "unavailable" as const } }
+  assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed: 2 }), {
+    move: "return_to_architecture",
+    fault: { code: "handoff_unavailable" },
+  })
+  assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed: 3 }), {
+    move: "escalate",
+    fault: { code: "handoff_unavailable" },
+  })
+})
