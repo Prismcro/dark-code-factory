@@ -20,10 +20,12 @@ data "supabase_apikeys" "factory" {
   project_ref = supabase_project.factory.id
 }
 
-# ponytail: runs once on create. A replaced project does not reapply the
-# extension until this resource is tainted. Upgrade: triggers_replace on the project id.
 resource "terraform_data" "vector" {
   depends_on = [supabase_project.factory]
+
+  triggers_replace = {
+    project_id = supabase_project.factory.id
+  }
 
   provisioner "local-exec" {
     command     = "psql -h db.${supabase_project.factory.id}.supabase.co -p 5432 -U postgres -d postgres -v ON_ERROR_STOP=1 -f infra/vector.sql"
