@@ -1,0 +1,40 @@
+---
+description: Slice Superpowers plans as tracer bullets (thin kept E2E first)
+globs:
+  - "docs/superpowers/plans/**"
+  - "docs/superpowers/specs/**"
+alwaysApply: false
+---
+
+# Tracer Bullets
+
+When building features, build a tiny, end-to-end slice of the feature first, seek feedback, then expand out from there.
+
+Tracer bullets come from the Pragmatic Programmer. Write code that gets feedback as quickly as possible: a small slice of functionality that goes through all layers of the system so you can test and validate the approach early. That checks architecture before investing heavily. Tracer code is **kept** — lean, production-quality, part of the final system — not a disposable prototype.
+
+## When this applies
+
+- Multi-layer or cross-service features (integration or architecture aim uncertain).
+- Writing or revising designs under `docs/superpowers/specs/` and plans under `docs/superpowers/plans/`.
+- Skip for tiny bugfixes, docs-only, and single-file changes with no new cross-boundary path.
+
+## Operational rules (with Superpowers)
+
+1. **Task 1 = one kept vertical outcome** through every layer the feature will need (not schema → service → API → UI). Name the outcome in one sentence. Prove it with a real cross-boundary test where the stack has one — not mocks standing in for whole layers.
+2. **TDD on that path.** Failing test first, then minimal code. Same Superpowers TDD iron law as every other production task.
+3. **Widen later.** More cases, polish, cleanup, and legacy removal belong in later tasks **or a second plan (Plan B)** after Plan A’s thin path is green.
+4. **Do not pause mid-SDD / mid-`executing-plans` for product feedback.** Continuous execution between tasks stays. Feedback that adjusts aim happens at design approval, plan review, and **between plans** (after Plan A, before Plan B).
+5. **Spikes stay throwaway and separate.** Brainstorming spikes skip plan/TDD/review and must not be kept as the tracer. Keeping spike code is a new request back through the design gate.
+
+## Plan shape
+
+- Prefer **Plan A = tracer only**, **Plan B = expand**, when the full feature is large.
+- If one plan: Task 1 is the tracer; later tasks only widen that path.
+- Self-review fails a plan whose early tasks are layer-stacked with no early kept end-to-end (or cross-boundary) deliverable.
+- Template cue: prefer task titles like a thin vertical outcome, not `[Component Name]` alone.
+
+## Not this rule’s job
+
+- Replacing Superpowers brainstorming, writing-plans, TDD, or SDD.
+- Asking the human after every task.
+- Calling a horizontal scaffold “done” because unit tests in one package are green.

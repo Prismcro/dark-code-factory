@@ -1,0 +1,53 @@
+---
+description: Non-negotiable Trail practices for Cursor (overrides stock trail.mdc browse guidance)
+alwaysApply: true
+---
+
+# Trail on Cursor — mandatory
+
+These rules override any softer Trail guidance (including the stock
+`.cursor/rules/trail.mdc` “browse INDEX.md” bullet). Cursor does **not** get
+Claude Code’s end-of-turn map rebuild or post-edit blast-radius hooks; this
+file + `.cursor/hooks/trail-cursor-guard.cjs` close that gap.
+
+## Non-negotiable
+
+1. **Trail before explore.** For any task that needs repo understanding,
+   location, callers, or scope: run Trail **before** `Grep` / `Glob` /
+   broad `Read` of source. Prefer MCP Trail tools when available; otherwise
+   Shell: `trail ask "…" --source`, `trail callers`, `trail grep`,
+   `trail skeleton`, `trail map`.
+2. **Never treat cache markdown as truth.** Do **not** open or cite
+   `.trail/cache/**/*.md` (including `INDEX.md`) to answer questions. Query
+   refresh updates the wiring graph, not those cards. Cards may lag.
+3. **Never disable refresh.** Do not set `GRAFT_NO_REFRESH=1` or pass
+   `--no-refresh` unless the user explicitly asks for a frozen map.
+4. **Verify consequential spans.** After Trail returns `file:line`, open
+   **that span only** when editing or when the change is consequential. Do
+   not re-read whole files; do not trust truncated cruxes blindly.
+5. **Exhaustive ≠ `ask`.** “Every caller / every occurrence” → `trail grep`
+   or `trail callers`, not ranked `ask` alone. Raw grep only for files Trail
+   does not index.
+6. **After large structural edits** (many files, renames, new packages,
+   branch with heavy churn): ensure a full rebuild ran —
+   `trail build` then `trail build --check`. Session `stop` may start one in
+   the background; if the map must be trusted in the same turn, run it
+   yourself and wait.
+7. **Meaning tier is optional.** Do not assume LLM concept summaries exist.
+   `trail build --deep` is manual and never auto-synced. Rely on structural
+   queries unless deep was explicitly built.
+8. **Learnings.** Read relevant `.trail/learnings/*.md` when they bear on the
+   task. Do not edit existing learnings. Before a PR that touches decided
+   areas: `trail check`. Save new decisions only when the user asks.
+
+## Session start checklist (hooks also inject this)
+
+- `trail status` / hook health: map in sync?
+- MCP `trail` server enabled when using MCP tools.
+- If `trail build --check` fails or status says behind: `trail build` first.
+
+## Failures
+
+- Refresh/build failure → say so; do not present a possibly stale graph as
+  current. Prefer `trail build` once, then re-query.
+- No Trail binary / empty map → say so; then fall back to normal tools.

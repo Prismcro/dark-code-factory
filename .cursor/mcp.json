@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "trail": {
+      "command": "/bin/bash",
+      "args": [
+        ".cursor/run-trail-mcp.sh"
+      ]
+    }
+  }
+}
