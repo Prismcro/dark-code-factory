@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { decideClaim } from "../src/registry/claim.ts"
-import { parsePlan } from "../src/registry/plan.ts"
+import { matchTicketFiles } from "../src/registry/plan.ts"
 import { acceptProject, checkClaimPin } from "../src/registry/project.ts"
 import {
   claimSituation,
-  planMarkdown,
   settings,
   widgetEvidence,
   widgetPath,
@@ -15,7 +14,7 @@ import {
 
 const open = { exists: true, appInstalled: true }
 
-test("a project file and a four-section plan are accepted", () => {
+test("a project file and the spec and architecture filenames are accepted", () => {
   assert.deepEqual(acceptProject(widgetPath, widgetYaml, widgetEvidence, settings), {
     ok: true,
     project: {
@@ -42,14 +41,10 @@ test("a project file and a four-section plan are accepted", () => {
   assert.equal(switched.project.tokenCap, 1)
   assert.deepEqual(switched.project.run.checks, ["npx playwright test"])
 
-  assert.deepEqual(parsePlan(planMarkdown), {
-    ok: true,
-    plan: {
-      prd: "The widget lists items.",
-      architecture: "One page.",
-      doneWhen: "GET /health returns 200",
-      allowedPaths: "src/**",
-    },
+  assert.deepEqual(matchTicketFiles(["feature-spec.md", "checkout-plan.md", "notes.png"]), {
+    status: "ok",
+    spec: "feature-spec.md",
+    architecture: "checkout-plan.md",
   })
 })
 
@@ -162,60 +157,24 @@ test("claim refuses a renamed board without changing the pin", () => {
   })
 })
 
-test("a blank section is missing, and every missing heading is named", () => {
-  assert.deepEqual(
-    parsePlan("# PRD\n\n# Architecture\nOne page.\n# Done when\n \n# Allowed paths\nsrc/**\n"),
-    { ok: false, refusal: { code: "missing_section", sections: ["PRD", "Done when"] } },
-  )
-})
-
-test("a heading that is not the exact title does not fill the section", () => {
-  const markdown = planMarkdown.replace("# Done when", "# Done When").replace("# PRD", "# PRD ")
-  assert.deepEqual(parsePlan(markdown), {
-    ok: false,
-    refusal: { code: "missing_section", sections: ["PRD", "Done when"] },
+test("filenames match by spec and plan, ignoring case and other characters", () => {
+  assert.deepEqual(matchTicketFiles(["SPEC.MD", "My-Plan.md"]), {
+    status: "ok",
+    spec: "SPEC.MD",
+    architecture: "My-Plan.md",
   })
-})
-
-test("the first repeated heading is a duplicate section", () => {
-  const markdown = "# PRD\nOne.\n# PRD\nTwo.\n# Architecture\nA.\n"
-  assert.deepEqual(parsePlan(markdown), {
-    ok: false,
-    refusal: { code: "duplicate_section", section: "PRD" },
+  assert.deepEqual(matchTicketFiles(["readme.md", "shot.png"]), {
+    status: "unavailable",
+    files: ["spec", "architecture"],
   })
-})
-
-test("Done when is kept as text, and other headings stay in the body", () => {
-  const markdown = [
-    "Preamble stays out of every section.",
-    "## PRD",
-    "See the note.",
-    "### Note",
-    "still the PRD",
-    "# Architecture",
-    "One page.",
-    "# Done when",
-    "curl https://example.com",
-    "# Allowed paths",
-    "src/**",
-  ].join("\n")
-  assert.deepEqual(parsePlan(markdown), {
-    ok: true,
-    plan: {
-      prd: "See the note.\n### Note\nstill the PRD",
-      architecture: "One page.",
-      doneWhen: "curl https://example.com",
-      allowedPaths: "src/**",
-    },
+  assert.deepEqual(matchTicketFiles(["a-spec.md", "b-spec.md", "checkout-plan.md"]), {
+    status: "unavailable",
+    files: ["spec"],
   })
-})
-
-test("a plan with Windows line endings has the same four sections", () => {
-  assert.deepEqual(parsePlan(planMarkdown.replaceAll("\n", "\r\n")), parsePlan(planMarkdown))
-})
-
-test("a plan with a leading byte-order mark has the same four sections", () => {
-  assert.deepEqual(parsePlan("\uFEFF" + planMarkdown), parsePlan(planMarkdown))
+  assert.deepEqual(matchTicketFiles(["spec-plan.md"]), {
+    status: "unavailable",
+    files: ["spec", "architecture"],
+  })
 })
 
 test("an open lock on a ready ticket is a claim", () => {
@@ -238,7 +197,7 @@ test("an open lock is a claim even when the pin and the handoff would fail", () 
     decideClaim({
       ...claimSituation,
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec"] },
       unadvanceable: true,
     }),
     { move: "claim" },
@@ -255,7 +214,7 @@ test("a lost lock releases without deleting a row", () => {
       ...claimSituation,
       row: { status: "none", lock: "lost" },
       column: "other",
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec"] },
       board: { id: "84", name: "renamed" },
     }),
     { move: "release", deleteRow: false },
@@ -273,7 +232,7 @@ test("an unadvanceable claimed row releases even when the pin mismatches", () =>
       row: { status: "claimed" },
       unadvanceable: true,
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec"] },
     }),
     { move: "release", deleteRow: true },
   )
@@ -311,74 +270,40 @@ test("a pin mismatch escalates even when the handoff is bad", () => {
       ...claimSituation,
       row: { status: "claimed" },
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec"] },
     }),
     { move: "escalate", fault: { code: "pin_mismatch", repo: "shopup-vip/widget", expected: "shopup-vip/renamed" } },
   )
 })
 
-test("a missing or unreadable handoff returns to architecture", () => {
+test("a missing or unreadable spec file escalates and spends nothing", () => {
+  for (const architectureReturnsUsed of [0, 3]) {
+    assert.deepEqual(
+      decideClaim({
+        ...claimSituation,
+        row: { status: "claimed" },
+        architectureReturnsUsed,
+        files: { status: "unavailable", files: ["spec"] },
+      }),
+      { move: "escalate", fault: { code: "files_unavailable", files: ["spec"] } },
+    )
+  }
   assert.deepEqual(
     decideClaim({
       ...claimSituation,
       row: { status: "claimed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec", "architecture"] },
     }),
-    { move: "return_to_architecture", fault: { code: "handoff_unavailable" } },
+    { move: "escalate", fault: { code: "files_unavailable", files: ["spec", "architecture"] } },
   )
 })
 
-test("a short plan and a repeated section keep their own faults", () => {
+test("matched files dispatch, and a heading is not a claim fault", () => {
+  const files = matchTicketFiles(["# PRD is not a filename", "feature-spec.md", "checkout-plan.md"])
   assert.deepEqual(
-    decideClaim({
-      ...claimSituation,
-      row: { status: "claimed" },
-      handoff: { status: "missing_section", sections: ["Done when", "PRD"] },
-    }),
-    {
-      move: "return_to_architecture",
-      fault: {
-        code: "missing_section",
-        sections: ["Done when", "PRD"],
-        categories: ["missing-done-when", "missing-prd"],
-      },
-    },
+    decideClaim({ ...claimSituation, row: { status: "claimed" }, files }),
+    { move: "dispatch", setInProgress: true },
   )
-  assert.deepEqual(
-    decideClaim({
-      ...claimSituation,
-      row: { status: "claimed" },
-      handoff: { status: "duplicate_section", section: "PRD" },
-    }),
-    { move: "return_to_architecture", fault: { code: "duplicate_section", section: "PRD", category: "duplicate-prd" } },
-  )
-  assert.deepEqual(
-    decideClaim({
-      ...claimSituation,
-      row: { status: "claimed" },
-      handoff: { status: "missing_section", sections: ["Allowed paths", "Architecture"] },
-    }),
-    {
-      move: "return_to_architecture",
-      fault: {
-        code: "missing_section",
-        sections: ["Allowed paths", "Architecture"],
-        categories: ["missing-allowed-paths", "missing-architecture"],
-      },
-    },
-  )
-})
-
-test("two spent architecture returns still return, and the third escalates", () => {
-  const unavailable = { ...claimSituation, row: { status: "claimed" as const }, handoff: { status: "unavailable" as const } }
-  assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed: 2 }), {
-    move: "return_to_architecture",
-    fault: { code: "handoff_unavailable" },
-  })
-  assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed: 3 }), {
-    move: "escalate",
-    fault: { code: "handoff_unavailable" },
-  })
 })
 
 test("a bound job is ignored even when the row is unadvanceable", () => {
@@ -388,7 +313,7 @@ test("a bound job is ignored even when the row is unadvanceable", () => {
       registered: null,
       row: { status: "dispatched", jobBound: true },
       column: "other",
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec"] },
       unadvanceable: true,
     }),
     { move: "ignore" },
@@ -417,14 +342,11 @@ test("an unadvanceable dispatched row with no job releases and deletes the row",
   )
 })
 
-test("a negative or fractional architecture return count escalates", () => {
-  const unavailable = { ...claimSituation, row: { status: "claimed" as const }, handoff: { status: "unavailable" as const } }
-  for (const architectureReturnsUsed of [-1, 1.5]) {
-    assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed }), {
-      move: "escalate",
-      fault: { code: "handoff_unavailable" },
-    })
-  }
+test("a negative architecture return count does not block a file match", () => {
+  assert.deepEqual(
+    decideClaim({ ...claimSituation, row: { status: "claimed" }, architectureReturnsUsed: -1 }),
+    { move: "dispatch", setInProgress: true },
+  )
 })
 
 test("an unregistered board with a lost lock is ignored", () => {
@@ -457,7 +379,7 @@ test("an unbound dispatched row dispatches again even when the column and the ha
       row: { status: "dispatched", jobBound: false },
       column: "other",
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec"] },
     }),
     { move: "dispatch", setInProgress: false },
   )

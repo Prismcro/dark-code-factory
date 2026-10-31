@@ -4,9 +4,11 @@ Date: 2026-10-25
 
 Status: approved
 
+Revised: 2026-10-31. The person develops the PRD and the architecture by whatever method they choose. The factory does not communicate with them during the PRD, the architecture, or Ready to Build. It starts managing the development cycle when the ticket reaches Ready to Build. The ticket then carries two markdown attachments: a spec file whose name contains `spec`, and an architecture file whose name contains `plan`. The rest of each name may differ. Claim checks that both files exist and open. It does not read headings, and a missing or repeated heading does not send the ticket back to ARCHITECTURE. The same PRD and architecture may also be in the description. A gzip handoff may be attached. A ticket with no gzip still proceeds. A ticket missing either file, or carrying more than one match for either name, is raised to ESCALATED and the development cycle stops.
+
 ## Intent
 
-The Dark Code Factory is one control plane for every project owned by a single organization. A person and two plan agents shape the work on a ShopUp task-manager ticket. After the person signs the plan, the factory builds it on a throwaway GitHub Actions run, opens a pull request in that project's repository, and stops for a person to merge unless that project has turned the merge agent on.
+The Dark Code Factory is one control plane for every project owned by a single organization. A person develops the PRD and the architecture by whatever method they choose, and signs that work by moving the ShopUp ticket to Ready to Build. The factory does not take part in that planning. From Ready to Build, the factory manages the development cycle: it builds the signed plan on a throwaway GitHub Actions run, opens a pull request in that project's repository, and stops for a person to merge unless that project has turned the merge agent on.
 
 The factory exists so a coding model can be given structure, memory, checks, and a human signature in the few places judgment beats a test. The model stays stateless. The harness remembers where the ticket is, what was decided, and what previous runs on that repository got wrong.
 
@@ -15,7 +17,7 @@ This repository holds the factory: its Worker, its Actions workflow, and its ope
 ## Goals
 
 - **G1.** Turn a ShopUp ticket into a pull request in the repository named by that ticket's board.
-- **G2.** Keep a person in the loop for the PRD and the architecture, and for the merge, unless that repository's merge switch is on.
+- **G2.** Leave the PRD and the architecture to the person, by whatever method they choose. Start managing the ticket at Ready to Build once a spec markdown and an architecture markdown are attached. The spec file's name contains `spec`. The architecture file's name contains `plan`. Keep a person in the loop for the merge, unless that repository's merge switch is on.
 - **G3.** Run code generation, a live environment, tests, and a fresh-context review on evidence, with a retry budget of three.
 - **G4.** Remember short lessons per repository so the next run repeats fewer mistakes, without filling the agent's context.
 - **G5.** Leave the board and the GitHub pull request in agreement when a run ends.
@@ -23,7 +25,7 @@ This repository holds the factory: its Worker, its Actions workflow, and its ope
 ## Non-goals
 
 - **N1.** Hosting more than one organization, or isolating customers from each other.
-- **N2.** A factory user interface. ShopUp is the board and the conversation. GitHub is the code review surface.
+- **N2.** A factory user interface, and a factory conversation during the PRD, the architecture, or Ready to Build. ShopUp is the board. GitHub is the code review surface. The person develops the PRD and the architecture by whatever method they choose.
 - **N3.** Editing, deploying, or merging any repository other than the one the board name resolves to.
 - **N4.** Choosing or fine-tuning a model. The harness calls Claude. The model id is configuration.
 - **N5.** Replacing ShopUp's existing comment, attachment, and status APIs.
@@ -35,6 +37,7 @@ This repository holds the factory: its Worker, its Actions workflow, and its ope
 - **AG3.** A lesson index large enough that an agent reads it instead of the ticket.
 - **AG4.** Factory policy or workflow files committed into a target repository.
 - **AG5.** Two active builds of the same ticket.
+- **AG6.** A factory conversation with a person while the ticket is in PRD, ARCHITECTURE, or Ready to Build. A status-change note on a transition the factory owns is a handback or a development-cycle record, not that conversation.
 
 ## Constraints
 
@@ -42,7 +45,7 @@ This repository holds the factory: its Worker, its Actions workflow, and its ope
 - A project is registered, never discovered. Registration derives the repository from the `name` of the board returned by `GET /api/v1/boards/{board}`, as `{owner}/{board name}`, and pins it to the board id. The task points at its board with `board_id`. The board's `repo` field is not the routing key. At claim time the board's current name is only checked against the pinned repository (see Project registry).
 - The GitHub owner is one factory setting.
 - Orchestration is a Cloudflare Worker. Run state and lessons are in Supabase with pgvector. The build executes on GitHub Actions.
-- Attachments accept only png, jpg, jpeg, gif, webp, and gz, up to 50 MB. A comment body holds at most 10,000 characters.
+- Attachments the factory reads are png, jpg, jpeg, gif, webp, gz, and md, up to 50 MB. The spec file and the architecture file are md. The optional handoff is gz. A comment body holds at most 10,000 characters. The ticket description may also carry the PRD and the architecture. Claim still requires the two files. Their names are not fixed: the spec file's name contains `spec` and not `plan`, and the architecture file's name contains `plan` and not `spec`. The match ignores case.
 - A GitHub App is created once under the organization with the manifest flow, which needs one browser consent and yields the App id and a private key. It is installed on selected repositories, and repositories can be added to the installation as they move into the organization. Its permissions are repository contents (read/write), pull requests (read/write), metadata (read), and actions (write), which the Worker uses only to dispatch the workflow on this factory repository. It is installed only on this repository and the registered targets. The private key is held only by the Worker. Each run's build job and publish job each receive their own short-lived installation token (one hour at most, and differently scoped; see Actors and trust), for the single target repository.
 - Actions inputs are readable in the run UI and API, and Actions secrets are repository-wide, not per run. Nothing secret is passed as a dispatch input, and no per-run secret is stored as a repository-wide Actions secret. A per-run installation token still exists; it is minted on demand over the credentials endpoint (see Run credentials and telemetry), not delivered through dispatch or a secret.
 
@@ -62,11 +65,11 @@ Running both for every ticket was set aside. That is two platforms for one run.
 
 ## Actors and trust
 
-The organization owns every project. A project is the link between one ShopUp board and one GitHub repository. People in the organization move the planning columns and, when the switch is off, merge the pull request.
+The organization owns every project. A project is the link between one ShopUp board and one GitHub repository. People in the organization develop the PRD and the architecture, move the planning columns, and, when the switch is off, merge the pull request. The factory does not talk to them on PRD, ARCHITECTURE, or Ready to Build.
 
 The Worker is the only component that talks to ShopUp and Supabase, and the only component that talks to the GitHub API outside the jobs' own clone, push, and test traffic: dispatch, minting and revoking installation tokens, checking and cancelling Actions runs, and merging. The workflow has two jobs with different trust.
 
-- **Build job (untrusted).** It runs the model and the generated code: CODE GEN, DYNAMIC ENV, TEST, and the review model call. It receives the run id, `owner/name`, the base branch, and a reference to the handoff as dispatch inputs. None of them is secret. It holds a read-only installation token for the target repository and the Claude API key, a repository secret. It holds no ShopUp token, no merge switch, and no write access to the target. It leaves the work as a `git bundle` workflow artifact.
+- **Build job (untrusted).** It runs the model and the generated code: CODE GEN, DYNAMIC ENV, TEST, and the review model call. It receives the run id, `owner/name`, the base branch, and references to the stored spec file and architecture file as dispatch inputs, plus the gzip handoff path when one was stored. None of them is secret. It holds a read-only installation token for the target repository and the Claude API key, a repository secret. It holds no ShopUp token, no merge switch, and no write access to the target. It leaves the work as a `git bundle` workflow artifact.
 - **Publish job (trusted).** It runs only after the build job and executes no generated code. It re-runs the path gate on the exact bundle it will push, pushes the branch, and opens the pull request with a write-scoped installation token. It holds no Claude key and no ShopUp token.
 
 Each job gets its credentials from the Worker by proving its identity with its GitHub OIDC token (see Run credentials and telemetry). The Worker alone writes ShopUp and decides the merge.
@@ -81,7 +84,7 @@ Each project is one file in this repository, for example `projects/<name>.yaml`,
 
 The sync job rejects a file when any of these fail: the board exists, the repository exists, the App is installed on it, the board's name equals the repository name, and the repository is not this factory repository.
 
-**Call: the repository is pinned at registration.** At claim the Worker fetches the board and compares its current name to the pinned repository. A mismatch, for example after a board rename, refuses the build, comments the reason on the ticket, and sets ESCALATED, so a poll cannot comment on it repeatedly. A rename can never re-route a build. Setting ESCALATED here takes no run row and spends no budget.
+**Call: the repository is pinned at registration.** At claim the Worker fetches the board and compares its current name to the pinned repository. A mismatch, for example after a board rename, refuses the build, records the reason as the status-change note, and sets ESCALATED, so a poll cannot record it repeatedly. A rename can never re-route a build. Setting ESCALATED here takes no run row and spends no budget.
 
 Membership of the ShopUp workspace is what authorizes a person to move tickets on a registered board. The factory does not check individuals.
 
@@ -100,7 +103,7 @@ The build job runs these from the registry, which is reviewed, and never from th
 
 **Call: the application must run in the job without real secrets.** The build job holds none, so an application that needs a real third-party credential to boot cannot be built by the factory until it has a test mode. That is the ceiling of this design.
 
-The sync job validates the shape of the `run` block but cannot prove the application boots. The first run is the proof. A boot that never becomes ready spends execution retries like any other DYNAMIC ENV failure. The architecture agent may propose a change to the `run` block in a ticket comment, and a person makes it as a reviewed change to the registry file.
+The sync job validates the shape of the `run` block but cannot prove the application boots. The first run is the proof. A boot that never becomes ready spends execution retries like any other DYNAMIC ENV failure. A person changes the `run` block as a reviewed change to the registry file. The factory does not propose that change in a planning conversation.
 
 ## Human board and machine state
 
@@ -115,16 +118,17 @@ Human columns, in order:
 5. In Progress
 6. One of ESCALATED, PR OPEN, or MERGED
 
-A person moves a ticket from Backlog through Ready to Build. The factory does not advance those columns on its own, except for the return from a build back to ARCHITECTURE described below.
+A person moves a ticket from Backlog through Ready to Build, and develops the PRD and the architecture by whatever method they choose while it is in those columns. The factory does not communicate with them on PRD, ARCHITECTURE, or Ready to Build, and it does not advance those columns on its own, except for the return from a build back to ARCHITECTURE described below. That return is a handback with a status-change note. It is not a conversation. Ready to Build means the work is ready for development. The factory starts managing the development cycle there: a poll claims the ticket and the build begins. The factory still does not converse on that column.
 
-Machine states use the same names through Ready to Build, with one exception: CLAIMED. The human column still shows Ready to Build while the run row is CLAIMED, since ShopUp is not set to In Progress until the handoff has been read and the row moves to DISPATCHED (see Claim and build). From DISPATCHED onward, while the human column is In Progress, the machine state is one of DISPATCHED, CODE GEN, DYNAMIC ENV, TEST, CODE REVIEW, or PUBLISH. The terminal machine state is the same column the person sees: ESCALATED, PR OPEN, or MERGED.
+Machine states use the same names through Ready to Build, with one exception: CLAIMED. The human column still shows Ready to Build while the run row is CLAIMED, since ShopUp is not set to In Progress until the spec file and the architecture file have been read and the row moves to DISPATCHED (see Claim and build). From DISPATCHED onward, while the human column is In Progress, the machine state is one of DISPATCHED, CODE GEN, DYNAMIC ENV, TEST, CODE REVIEW, or PUBLISH. The terminal machine state is the same column the person sees: ESCALATED, PR OPEN, or MERGED.
 
 CLAIMED is the run row existing, locking the ticket against a second claim, before ShopUp has been touched. DISPATCHED is the workflow dispatched with the job not yet started. PUBLISH is the trusted job described under Actors and trust, after CODE REVIEW passes and before the run reaches PR OPEN or MERGED.
 
 | Outcome | Human column | When |
 | --- | --- | --- |
-| Plan cannot be built, and a retry remains | ARCHITECTURE | CODE REVIEW, or the Worker's own handoff validation, finds a missing or contradictory decision in the plan. No other build stage may return a ticket to ARCHITECTURE; it can only fail into an execution retry. The return carries a category from the fixed enum (see Compound knowledge). |
-| Plan cannot be built, and no retry remains | ESCALATED | The same return would be the fourth. **This is intended, not a gap:** three failed planning rounds means the ticket itself needs rethinking, not another round. There is no counter reset for this budget; a person starts a new ticket instead. |
+| The spec file or the architecture file is absent, matched more than once, or will not open | ESCALATED | Claim stops the development cycle and leaves the architecture-return budget unchanged. The status-change note names the missing file. A ticket with no gzip handoff stays on the development cycle. A missing or repeated heading is not this row, and it is not a return to ARCHITECTURE. |
+| Plan cannot be built, and a retry remains | ARCHITECTURE | CODE REVIEW finds a missing or contradictory decision. Claim does not return a ticket to ARCHITECTURE. No other build stage may return a ticket to ARCHITECTURE; it can only fail into an execution retry. The return carries a category from the fixed enum (see Compound knowledge). The person revises the plan by their own method. The factory does not reply on ARCHITECTURE. |
+| Plan cannot be built, and no retry remains | ESCALATED | The same return would be the fourth. **This is intended, not a gap:** three returns to ARCHITECTURE means the ticket itself needs rethinking, not another round. There is no counter reset for this budget; a person starts a new ticket instead. |
 | Build failed and the plan is not the problem | ESCALATED | Tests, review, token cap, or an infra failure exhausted the budget or is not retryable |
 | Build succeeded, merge switch off | PR OPEN | Pull request is open and the link is commented on the ticket |
 | Build succeeded, merge switch on | MERGED | The merge agent merged the pull request |
@@ -132,30 +136,26 @@ CLAIMED is the run row existing, locking the ticket against a second claim, befo
 
 **Call: MERGED is the board's completing status.** ESCALATED and PR OPEN stay open so the ticket remains on the board. PR OPEN moves to MERGED when a poll sees the pull request merged, including a merge done by a person.
 
-## Planning dialog
+## The plan
 
-PRD and ARCHITECTURE are conversations on the ticket. Both agents live in the factory. ShopUp stores the comments.
+The person owns the PRD and the architecture. The factory does not communicate with them on PRD, ARCHITECTURE, or Ready to Build. There is no PRD agent and no architecture agent. The person develops the PRD and the architecture by whatever method they choose. This control plane does not provide that method and does not require one. The factory does not poll those columns for comments and does not reply.
 
-While the ticket is in PRD, a new comment from a person gets one reply from the PRD agent. While it is in ARCHITECTURE, a new comment from a person gets one reply from the architecture agent. An agent does not reply to its own comment. Leaving Backlog is the person choosing to start. There is no onboarding column.
+Leaving Backlog is the person choosing to start. There is no onboarding column. Ready to Build means the work is ready for development. Moving the ticket there signs the plan. The development cycle, the first work the factory manages, starts when claim finds the spec file and the architecture file. The factory still does not converse on that column.
 
-**Call: comment polling is cursor-based.** ShopUp has no webhook, so the Worker polls. Each ticket keeps `last_processed_comment_id` on its ticket record in Supabase. A poll fetches all comments, drops any with `id <= last_processed_comment_id` and any written by an agent, and handles the rest in ascending id order. The Worker advances the cursor to a comment's id before it posts the reply, so a crash replies at most once and never loops on the same comment. The ceiling is a lost reply on a crash between the two writes. The person re-comments. This assumes ShopUp comment ids increase with time. A builder confirms that against the API before relying on it.
+The plan is markdown the person supplies. The factory does not write it. It arrives as two markdown attachments. The spec file is the attachment whose name contains `spec` and not `plan`. The architecture file is the attachment whose name contains `plan` and not `spec`. The rest of each name may differ (`feature-spec.md`, `checkout-plan.md`), and the match ignores case. The person may also put the same PRD and architecture in the ticket description. The description is an extra copy. Claim requires the two files. It does not require the headings `PRD`, `Architecture`, `Done when`, or `Allowed paths`.
 
-**Call: "written by an agent" means written by the factory's own ShopUp account.** Every comment the Worker or an agent posts, including a status-change note (see below), uses one dedicated factory account. The cursor filter drops any comment from that account, so none of the factory's own writes are ever mistaken for a person's and re-processed.
+| Role | Attachment | Claim |
+| --- | --- | --- |
+| Spec | One `.md` whose name contains `spec` and not `plan` | Present, the only match, and it opens |
+| Architecture | One `.md` whose name contains `plan` and not `spec` | Present, the only match, and it opens |
 
-**Call: a status-change explanation is the note on the status call, not a separate comment.** Where this document says the Worker "comments the reason" for a transition it owns, that is the required `note` the status-change call posts, not an additional comment. A caller never sends both for the same transition, which would otherwise duplicate the explanation on the ticket.
+**Call: the spec file and the architecture file are the copies the build trusts.** At claim, and only then, the Worker reads both attachments and stores each file in Supabase Storage, keyed by task id and version. It does not read headings. A missing or repeated heading does not send the ticket back to ARCHITECTURE. The method that produced the files is not read again. The factory posts no reply about the plan. A comment holds at most 10,000 characters, so the files are attachments.
 
-The architecture agent writes the plan as markdown. The person signs it by moving the ticket to Ready to Build. The agent gzips the plan and stores it in Supabase Storage as the handoff, keyed by task id and version, and comments a reference link on the ticket. It does this before the person moves the ticket. The markdown is the plan. The dialog is not read again after that.
+**Call: a gzip handoff is optional.** When the ticket has exactly one gzip attachment and that file opens, the Worker stores it beside the spec file and the architecture file. A ticket with no gzip still enters the development cycle, and the run stores no handoff. A gzip that will not open, or more than one gzip, is left unstored, and the ticket stays on the development cycle.
 
-Required sections in the markdown:
+A missing spec file, a missing architecture file, more than one match for either name, or either file failing to open stops the development cycle. The Worker deletes the claim row, records the missing file in the status-change note, and sets ESCALATED. It spends no architecture return and does not dispatch. The person attaches the file and moves the ticket back to Ready to Build. A heading inside either file is not this stop.
 
-- `PRD` — the behavior the person accepted
-- `Architecture` — the shape the person accepted
-- `Done when` — the observable check the test stage runs
-- `Allowed paths` — the repository paths the change may touch
-
-A missing section is a missing decision. The factory treats it the same as a gap found later: comment the explanation, return the ticket to ARCHITECTURE, and record a lesson.
-
-The task description stays the original ask. The plan does not overwrite it. The handoff in Supabase Storage is the copy that can exceed the 10,000-character comment cap. ShopUp holds only the link, so the claim has no ShopUp attachment dependency.
+**Call: a status-change explanation is the note on the status call, not a separate comment.** Where this document says the Worker records the reason for a transition it owns, that is the required `note` the status-change call posts, not an additional comment. A caller never sends both for the same transition. Factory writes to ShopUp use one dedicated factory account. The note records a development-cycle transition or a handback. It is not a planning conversation, and the factory does not wait for a reply on PRD, ARCHITECTURE, or Ready to Build.
 
 ## Claim and build
 
@@ -163,19 +163,19 @@ A scheduled Worker poll lists tickets in Ready to Build. ShopUp has no condition
 
 After the insert succeeds, the Worker re-fetches the task to confirm it is still in Ready to Build, since a person may have moved it since the poll listed it. If it has moved, the Worker deletes the row and does nothing further.
 
-Otherwise it reads the handoff from Supabase Storage. A missing object, a file that will not open, or markdown without the required sections does not dispatch Actions; the row is deleted, and the ticket returns to ARCHITECTURE with a comment, spending one architecture return, or goes to ESCALATED when no architecture return is left. Only once the handoff is readable does the Worker set ShopUp to In Progress, move the row to DISPATCHED, and dispatch the workflow.
+Otherwise it reads the spec file and the architecture file. If either attachment is absent, matched more than once, or will not open, it does not dispatch Actions: the row is deleted, the status-change note names the missing file, and the ticket is set to ESCALATED. That stop spends no architecture return. A missing gzip continues toward dispatch. Claim does not inspect headings. Once both files are the only match for their name and both open, the Worker stores them, stores a gzip handoff when exactly one gzip opens, sets ShopUp to In Progress, moves the row to DISPATCHED, and dispatches the workflow. A missing or repeated heading does not return the ticket to ARCHITECTURE and does not escalate it.
 
-**Crash recovery.** This is the pre-build half of the same sweep the Liveness breaker runs (see Circuit breakers), covering CLAIMED and DISPATCHED specifically. For a stuck CLAIMED row it repeats the re-fetch, handoff read, and advance above. For a stuck DISPATCHED row it checks whether a job ever bound to it (see Run credentials and telemetry); if not, it dispatches again. A duplicate dispatch is harmless: the first job to call the credentials endpoint binds its Actions `run_id` to the row, and any other job's calls for that run id are rejected, so at most one job's work counts. A row the Worker cannot advance past the threshold (for example, ShopUp unreachable) is deleted, freeing the ticket to be claimed on a later poll.
+**Crash recovery.** This is the pre-build half of the same sweep the Liveness breaker runs (see Circuit breakers), covering CLAIMED and DISPATCHED specifically. For a stuck CLAIMED row it repeats the re-fetch, the spec file and architecture file read, and the advance above. For a stuck DISPATCHED row it checks whether a job ever bound to it (see Run credentials and telemetry); if not, it dispatches again. A duplicate dispatch is harmless: the first job to call the credentials endpoint binds its Actions `run_id` to the row, and any other job's calls for that run id are rejected, so at most one job's work counts. A row the Worker cannot advance past the threshold (for example, ShopUp unreachable) is deleted, freeing the ticket to be claimed on a later poll.
 
-The dispatched workflow receives the run id, `owner/name`, the base branch, and a reference to the handoff (its storage path, not its content, because dispatch inputs have a size cap). **Call: the base branch is the repository's default branch**, read from GitHub at dispatch.
+The dispatched workflow receives the run id, `owner/name`, the base branch, and references to the stored spec file and architecture file (storage paths, not content, because dispatch inputs have a size cap). When a gzip handoff was stored, the dispatch also carries that path. An empty handoff path is a valid dispatch. **Call: the base branch is the repository's default branch**, read from GitHub at dispatch.
 
 Inside the build job, in order:
 
-1. CODE GEN reads the handoff and at most three lessons. It edits a new branch. It does not see a prior code-generation transcript, only the specific failure that caused this attempt (see Retries below). The branch name is deterministic: `dcf/<task_id>/<run_id>`, so a retry inside the same run keeps editing the same branch and a later run on the same ticket never collides with it.
-2. The **path gate** runs immediately after CODE GEN, before anything is booted. It is a deterministic script, not a model call. It lists `git diff --name-only --no-renames origin/<base>...HEAD`, matches every file against the globs parsed from the handoff's `Allowed paths`, and exits non-zero on the first file that matches none. A failure spends an execution retry, sends that file list back to CODE GEN as the failure context, and skips DYNAMIC ENV, TEST, and CODE REVIEW entirely for this attempt, so out-of-scope code is never booted or executed. An empty or unparseable `Allowed paths` fails closed. The path gate is a check, not a machine state, and it is not the enforcer of record; the publish-job re-check below is.
+1. CODE GEN reads the stored spec file, the stored architecture file, the gzip handoff when one was stored, and at most three lessons. It edits a new branch. It does not see a prior code-generation transcript, only the specific failure that caused this attempt (see Retries below). The branch name is deterministic: `dcf/<task_id>/<run_id>`, so a retry inside the same run keeps editing the same branch and a later run on the same ticket never collides with it.
+2. The **path gate** runs immediately after CODE GEN, before anything is booted. It is a deterministic script, not a model call. It lists `git diff --name-only --no-renames origin/<base>...HEAD`, matches every file against the globs parsed from the architecture file's `Allowed paths`, and exits non-zero on the first file that matches none. A failure spends an execution retry, sends that file list back to CODE GEN as the failure context, and skips DYNAMIC ENV, TEST, and CODE REVIEW entirely for this attempt, so out-of-scope code is never booted or executed. An empty or unparseable `Allowed paths` fails closed. The path gate is a check, not a machine state, and it is not the enforcer of record; the publish-job re-check below is.
 3. DYNAMIC ENV runs the project's `setup`, starts its `services`, boots the application from that branch with the project's `boot` and `env`, waits for `ready`, and publishes a job-local URL.
 4. TEST runs the check named by `Done when` against that URL, using only the project's `checks` or an HTTP request.
-5. CODE REVIEW: the review agent reads the handoff, the diff, and the test output, in a fresh context. It does not read the code agent's transcript, and it does not re-check `Allowed paths`; the path gate already did.
+5. CODE REVIEW: the review agent reads the stored spec file, the stored architecture file, the gzip handoff when one was stored, the diff, and the test output, in a fresh context. It does not read the code agent's transcript, and it does not re-check `Allowed paths`; the path gate already did.
 
 **Grill-me** is a self-check the acting agent runs against a checklist before it hands its stage off to the next: it reviews its own output and either proceeds, redoes its own work without ending the stage, or reports a block it cannot resolve itself. A block it cannot resolve is treated as that stage's failure for retry-budget purposes; the checklist wording is left to the builder.
 
@@ -199,7 +199,7 @@ Each target repository gets a ruleset on its default branch, managed as code: pu
 ## Circuit breakers
 
 - **INV1. Execution retries.** Three per build loop, reset when a person re-submits the ticket to Ready to Build.
-- **INV2. Architecture returns.** Three per ticket, never reset. Prevents an endless planning loop.
+- **INV2. Architecture returns.** Three per ticket, never reset. Prevents an endless handback to ARCHITECTURE. The factory does not resume a planning conversation on that return.
 - **INV3. Tokens.** The job reports cumulative token use to the Worker after each model call or major agent step. "Tokens" is the combined input and output token count the model API reports for that call; a builder confirms whether cached-read tokens are included once the model id is chosen. The Worker adds it to the run's counter in Supabase. Crossing the project's token cap stops the run, cancels the Actions run, records the reason as the status-change note, and sets ESCALATED. The job also checks its own running total against the cap it was dispatched with, so a lost report does not remove the limit. **Call: a project with no cap configured uses 200,000 tokens.** The cap is editable per project. **Deferred upgrade:** the build job holds the Claude key and reports its own totals, so a compromised job could under-report. A later change can route model calls through a gateway in the Worker, which counts tokens itself and removes the key from the job. It is not part of the first build.
 - **INV4. Paths.** The path gate script, not a model, rejects paths outside `Allowed paths`. It runs right after CODE GEN in the build job, where a rejection spends an execution retry and skips the remaining build stages, and again in the publish job on the bundle that will be pushed, which is the authoritative check. Those paths are not merged. The gate lists changes with `--no-renames`, so a file moved out of a disallowed path is still caught.
 - **INV5. Repository.** Every installation token is minted for `owner/name` only. The build job's token is read-only. The write token goes only to the publish job. The installation never has the `workflows` or `administration` permissions. The jobs clone that repository and no other.
@@ -229,21 +229,21 @@ The index exists so a later agent on the same repository avoids a repeat. Any st
 
 An agent is given at most three lessons for its own repository, the three closest to the current ticket by embedding.
 
-A return to ARCHITECTURE writes the lesson and records the same explanation as the status-change note for the person. The architecture agent loads the three closest lessons, including that new one, when the dialog resumes.
+A return to ARCHITECTURE writes the lesson and records the same explanation as the status-change note. The factory does not resume a dialog. The person revises the plan by their own method. A later run's CODE GEN may be given that lesson.
 
 ## State drift
 
 The Worker is the source of truth for the machine state. ShopUp is the source of truth for the human column. GitHub is the source of truth for whether the pull request is merged.
 
-The Worker writes a human column only for transitions it owns: Ready to Build to In Progress, Ready to Build to ARCHITECTURE or ESCALATED (a claim-time failure — an unreadable handoff or a board-name mismatch — before ShopUp is ever set to In Progress), In Progress to ARCHITECTURE, In Progress to ESCALATED, In Progress to PR OPEN, In Progress to MERGED, and PR OPEN to MERGED. A person who moves an In Progress ticket somewhere else cancels the run. The Worker records that it stopped as the status-change note and does not move the ticket back. **Call: the Worker tells a person's move from its own by recording on the run row the human column it last wrote or expects.** Any observed column that differs from it is a person's move; the column alone is never the evidence, since the Worker also moves In Progress tickets.
+The Worker writes a human column only for transitions it owns: Ready to Build to In Progress, Ready to Build to ESCALATED (a missing, ambiguous, or unreadable spec file or architecture file, or a board-name mismatch, before ShopUp is ever set to In Progress), In Progress to ARCHITECTURE, In Progress to ESCALATED, In Progress to PR OPEN, In Progress to MERGED, and PR OPEN to MERGED. It does not write Ready to Build to ARCHITECTURE for a heading. It does not write PRD, and it does not converse on PRD, ARCHITECTURE, or Ready to Build. A person who moves an In Progress ticket somewhere else cancels the run. The Worker records that it stopped as the status-change note and does not move the ticket back. **Call: the Worker tells a person's move from its own by recording on the run row the human column it last wrote or expects.** Any observed column that differs from it is a person's move; the column alone is never the evidence, since the Worker also moves In Progress tickets.
 
 A poll that finds a MERGED pull request while the column is still PR OPEN advances the column. A poll that finds the pull request closed and unmerged leaves PR OPEN and comments once. A person moving a PR OPEN or terminal ticket elsewhere is not tracked (see Orphans under Claim and build); the poll keeps checking GitHub for that ticket's pull request regardless of the card's column.
 
 ## Data the builder will store
 
-Ticket record: task id, board id, `last_processed_comment_id`, architecture return count, current plan version and its storage path. One per ticket for its whole life. It exists from the first poll that sees the ticket in PRD.
+Ticket record: task id, board id, architecture return count, current plan version, spec file storage path, architecture file storage path, and the gzip handoff storage path when one was stored. One per ticket for its whole life. It exists from the first claim. The factory keeps no comment cursor, because it does not reply on PRD, ARCHITECTURE, or Ready to Build.
 
-Run: id, task id, board id, `owner/name`, machine state, expected human column (the column the Worker last wrote), execution retry count, handoff storage path (copied from the ticket record at claim), token count, token cap, Actions run id, pull request URL, head commit sha, `last_heartbeat_at`, timestamps. The merge switch is read from the project when the Worker decides the merge, not copied onto the run.
+Run: id, task id, board id, `owner/name`, machine state, expected human column (the column the Worker last wrote), execution retry count, spec file storage path, architecture file storage path, gzip handoff storage path (each copied from the ticket record at claim; the handoff path is empty when no gzip was stored), token count, token cap, Actions run id, pull request URL, head commit sha, `last_heartbeat_at`, timestamps. The merge switch is read from the project when the Worker decides the merge, not copied onto the run.
 
 Lesson: repository, task id, stage, paragraph, failure signature, embedding (of the paragraph, for the closest-three retrieval), failure fingerprint, dropped-at. See Compound knowledge for how the signature and fingerprint are produced.
 
@@ -251,7 +251,7 @@ Project: board id, board name at registration, `owner/name`, merge switch, token
 
 ## What this design leaves to the builder
 
-- The Worker cron interval, the GitHub poll interval, and the exact Supabase tables, as long as the transitions and the single-flight rule hold. **Note for the builder:** a single cron invocation looping serially over every ticket, every comment, and every model reply risks Cloudflare Workers' per-request CPU and subrequest limits as the ticket count grows. Fan work out per ticket (Queues or a Durable Object per ticket are both reasonable) rather than one big serial loop in one request; this document does not mandate which.
+- The Worker cron interval, the GitHub poll interval, and the exact Supabase tables, as long as the transitions and the single-flight rule hold. **Note for the builder:** a single cron invocation looping serially over every Ready to Build ticket risks Cloudflare Workers' per-request CPU and subrequest limits as the ticket count grows. Fan work out per ticket (Queues or a Durable Object per ticket are both reasonable) rather than one big serial loop in one request; this document does not mandate which. The poll does not walk PRD or ARCHITECTURE comments.
 - How the job implements the `run` block, as long as the tests call the booted URL, the processes and service containers die with the job, and no command comes from the model or the target repository.
 - The Claude model id, prompt text, and the grill-me checklist wording, as long as each stage has one job and the reviewer does not receive the code agent's transcript.
 - The GitHub App manifest, Worker secrets, and Actions secrets. No secret is written into a target repository.
@@ -261,7 +261,6 @@ Project: board id, board name at registration, `owner/name`, merge switch, token
 
 These are stated, not yet verified against the live APIs. A builder confirms each before relying on it:
 
-- ShopUp comment ids increase with time, which the comment-polling cursor depends on.
 - The dispatch API's response for `workflow_dispatch` may or may not return the triggered run's Actions `run_id` directly; this decides whether the Worker binds a job to its run row at dispatch or on the job's first credentials call.
 - Whether GitHub OIDC claims can distinguish the build job from the publish job on the organization's plan: either `job_workflow_ref` with each job in its own reusable workflow, or the `environment` claim with GitHub Environments.
 - Repository rulesets support excluding one App from required-review enforcement via a bypass list, on the plan this organization uses.
@@ -271,9 +270,9 @@ These are stated, not yet verified against the live APIs. A builder confirms eac
 These are the later deep-dives, in the order a builder can ship a thin path:
 
 0. Bootstrap, done once. Create the GitHub App from a committed manifest and install it on the factory repository. Seed the App id and private key and the ShopUp token as Worker secrets, and a dedicated Claude API key with a spend limit as a repository secret, all from outside the repository. Create the Supabase project with pgvector. Everything after this step is infrastructure as code: Worker config and cron, workflow, schema migrations, and the App's repository membership.
-1. Project registry: the project files, the sync job and its validation, and the claim-time name check. Also the plan contract: the plan schema (the four required sections) and its parser, as one small shared module. The claim (step 2) and the planning dialogs (step 3) both validate against it.
+1. Project registry: the project files, the sync job and its validation, and the claim-time board-name check. Also the claim file rule: one markdown attachment whose name contains `spec` and not `plan`, and one whose name contains `plan` and not `spec`. Claim does not validate headings.
 2. Machine state, the human columns, and the claim, including crash recovery and the liveness sweep.
-3. PRD and architecture dialogs, and the gzipped handoff.
+3. Intake at claim: match the spec file and the architecture file by name, and store both. Do not validate headings. Store a gzip handoff when exactly one gzip opens. A missing gzip continues the cycle. A missing, ambiguous, or unreadable spec file or architecture file raises the ticket to ESCALATED and stops the cycle. No PRD agent, no architecture agent, and no comment reply.
 4. The Actions workflow, as four sub-steps: (a) CODE GEN and the path gate; (b) DYNAMIC ENV and the `run` block; (c) TEST against the booted URL; (d) CODE REVIEW, the publish job, and opening the pull request.
 5. The merge switch, the Worker-side merge, the per-repository rulesets, and the PR OPEN to MERGED sync.
 6. Lessons: the failure signature per stage, the fingerprint, and the closest-three retrieval.

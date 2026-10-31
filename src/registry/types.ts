@@ -43,40 +43,18 @@ export type ClaimResult =
   | { ok: true }
   | { ok: false; refusal: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } }
 
-export type Plan = {
-  prd: string
-  architecture: string
-  doneWhen: string
-  allowedPaths: string
-}
-
-export type PlanResult =
-  | { ok: true; plan: Plan }
-  | { ok: false; refusal: { code: "duplicate_section"; section: string } | { code: "missing_section"; sections: string[] } }
-
 export type ClaimRow =
   | { status: "none"; lock: "open" | "lost" }
   | { status: "claimed" }
   | { status: "dispatched"; jobBound: boolean }
 
-export type HandoffView =
-  | { status: "ok" }
-  | { status: "unavailable" }
-  | { status: "missing_section"; sections: string[] }
-  | { status: "duplicate_section"; section: string }
+export type TicketRole = "spec" | "architecture"
 
-export type HandoffFault =
-  | { code: "handoff_unavailable" }
-  | {
-      code: "missing_section"
-      sections: string[]
-      categories: Array<"missing-prd" | "missing-architecture" | "missing-done-when" | "missing-allowed-paths">
-    }
-  | {
-      code: "duplicate_section"
-      section: string
-      category: "duplicate-prd" | "duplicate-architecture" | "duplicate-done-when" | "duplicate-allowed-paths"
-    }
+export type TicketFiles =
+  | { status: "ok"; spec: string; architecture: string }
+  | { status: "unavailable"; files: TicketRole[] }
+
+export type TicketFault = { code: "files_unavailable"; files: TicketRole[] }
 
 export type ClaimSituation = {
   registered: { repo: string } | null
@@ -84,7 +62,7 @@ export type ClaimSituation = {
   column: "ready_to_build" | "other"
   board: Board | null
   owner: string
-  handoff: HandoffView
+  files: TicketFiles
   architectureReturnsUsed: number
   unadvanceable: boolean
 }
@@ -93,9 +71,8 @@ export type ClaimMove =
   | { move: "ignore" }
   | { move: "claim" }
   | { move: "release"; deleteRow: boolean }
-  | { move: "return_to_architecture"; fault: HandoffFault }
   | {
       move: "escalate"
-      fault: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } | HandoffFault
+      fault: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } | TicketFault
     }
   | { move: "dispatch"; setInProgress: boolean }

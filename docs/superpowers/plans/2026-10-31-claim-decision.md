@@ -4,7 +4,9 @@
 
 **Goal:** Decide the one next move for a claim, including a row stuck in CLAIMED or DISPATCHED, from caller-supplied evidence.
 
-**Architecture:** One pure function, `decideClaim`, in the registry module. It walks the sheet 08 order and returns on the first match. It calls `checkClaimPin` when that order reaches the pin. It does not call `parsePlan`, and it does not touch ShopUp, GitHub, or Supabase.
+Revised: 2026-10-31, with the parent intake change. The files field is the outcome of `matchTicketFiles`: `ok` with the two names, or `unavailable` with the roles `spec` and `architecture`. A missing, ambiguous, or unreadable file escalates and spends no architecture return. A missing or repeated heading is not an input and does not spend a return. The gzip handoff is not an input. Tasks below that still return to ARCHITECTURE for a section are withdrawn.
+
+**Architecture:** One pure function, `decideClaim`, in the registry module. It walks the sheet 08 order and returns on the first match. It calls `checkClaimPin` when that order reaches the pin. It does not call `matchTicketFiles`, and it does not touch ShopUp, GitHub, or Supabase.
 
 **Tech Stack:** TypeScript on Node `>=22`, run with `node --experimental-strip-types --test`. No new dependency.
 
@@ -15,33 +17,33 @@
 - The lock is the caller's insert of a run row under the unique constraint. This function returns `claim` or, when that insert lost, `release`. It does not insert.
 - A project is registered, never discovered. An unregistered board is not a build target.
 - At claim, the current board name is compared to the pinned repository through `checkClaimPin`. A mismatch spends nothing.
-- A claim-time handoff failure spends one architecture return when a return is left. Three returns per ticket, never reset. The fourth failure escalates and spends nothing.
+- A missing, ambiguous, or unreadable spec file or architecture file is `files_unavailable`. It escalates, spends nothing, and stops the development cycle. The roles are `spec` and `architecture`.
+- This function does not return to ARCHITECTURE. `architectureReturnsUsed` is not read.
 - ShopUp stays on Ready to Build until the first dispatch. The move says when to set In Progress.
-- Required plan sections stay `PRD`, `Architecture`, `Done when`, and `Allowed paths`.
+- The spec file's name contains `spec` and not `plan`. The architecture file's name contains `plan` and not `spec`. The gzip handoff is not an input. Headings are not an input.
 - One function. No network, no secret, and no second function for stuck rows.
-- A missing or unreadable handoff is `handoff_unavailable`. It is not a missing section.
 - A job that has already bound is `ignore`. This function does not dispatch it again.
 
 ## Review Focus
 
-- An open lock still returns `claim` when the board name would mismatch and the handoff is unavailable. The pin and the handoff are read only after the row exists. Pinned in Task 1.
+- An open lock still returns `claim` when the board name would mismatch and the spec file is unavailable. The pin and the files are read only after the row exists. Pinned in Task 1.
 - A lost lock returns `release` with `deleteRow` false even when the column has moved. A moved column with the lock still open returns `ignore`. Pinned in Task 2.
 - A moved card on a CLAIMED row returns `release` even when the pin would mismatch. Pinned in Task 3.
-- `architectureReturnsUsed` of 2 still returns to ARCHITECTURE, and 3 escalates. Section names are copied in the order given. Pinned in Task 4.
-- A bound job stays `ignore` even when `unadvanceable` is set. An unbound DISPATCHED row dispatches again even when the column has moved and the handoff is bad. Pinned in Task 5.
+- A missing file escalates at every architecture-return count. Matched names dispatch, and a heading is not a fault. Pinned in Task 4.
+- A bound job stays `ignore` even when `unadvanceable` is set. An unbound DISPATCHED row dispatches again even when the column has moved and the files are unavailable. Pinned in Task 5.
 
 ## File structure
 
-- `src/registry/types.ts` — add the situation, the handoff view, and the move.
+- `src/registry/types.ts` — add the situation, the files view, and the move.
 - `src/registry/claim.ts` — `decideClaim`.
 - `test/fixture.ts` — `claimSituation`, the ready-to-claim baseline.
 - `test/registry.test.ts` — every assertion in this plan.
 
-`decideClaim` imports `checkClaimPin` from `./project.ts`. The board id is never compared. A return is left only when `architectureReturnsUsed` is an integer from 0 through 2. Handoff section names are copied through in the order given, and each name also carries its lesson category (`missing-done-when`, `missing-prd`, and the matching `duplicate-*` names).
+`decideClaim` imports `checkClaimPin` from `./project.ts`. The board id is never compared. A missing file does not read `architectureReturnsUsed`. This function does not return to ARCHITECTURE.
 
 ---
 
-### Task 1: Claim a ready ticket and dispatch a good handoff
+### Task 1: Claim a ready ticket and dispatch when both files parse
 
 **Files:**
 - Modify: `src/registry/types.ts`
@@ -53,11 +55,11 @@
 - Consumes: `checkClaimPin(pinnedRepo: string, board: Board | null, owner: string): ClaimResult` from `src/registry/project.ts`. `Board` is `{ id: string; name: string }`.
 - Produces:
   - `decideClaim(situation: ClaimSituation): ClaimMove`
-  - `ClaimSituation = { registered: { repo: string } | null; row: ClaimRow; column: "ready_to_build" | "other"; board: Board | null; owner: string; handoff: HandoffView; architectureReturnsUsed: number; unadvanceable: boolean }`
+  - `ClaimSituation = { registered: { repo: string } | null; row: ClaimRow; column: "ready_to_build" | "other"; board: Board | null; owner: string; files: TicketFiles; architectureReturnsUsed: number; unadvanceable: boolean }`
   - `ClaimRow = { status: "none"; lock: "open" | "lost" } | { status: "claimed" } | { status: "dispatched"; jobBound: boolean }`
-  - `HandoffView = { status: "ok" } | { status: "unavailable" } | { status: "missing_section"; sections: string[] } | { status: "duplicate_section"; section: string }`
-  - `HandoffFault = { code: "handoff_unavailable" } | { code: "missing_section"; sections: string[]; categories: Array<"missing-prd" | "missing-architecture" | "missing-done-when" | "missing-allowed-paths"> } | { code: "duplicate_section"; section: string; category: "duplicate-prd" | "duplicate-architecture" | "duplicate-done-when" | "duplicate-allowed-paths" }`
-  - `ClaimMove = { move: "ignore" } | { move: "claim" } | { move: "release"; deleteRow: boolean } | { move: "return_to_architecture"; fault: HandoffFault } | { move: "escalate"; fault: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } | HandoffFault } | { move: "dispatch"; setInProgress: boolean }`
+  - `TicketFiles = { status: "ok"; spec: string; architecture: string } | { status: "unavailable"; files: Array<"spec" | "architecture"> }`
+  - `TicketFault = { code: "files_unavailable"; files: Array<"spec" | "architecture"> }`
+  - `ClaimMove = { move: "ignore" } | { move: "claim" } | { move: "release"; deleteRow: boolean } | { move: "escalate"; fault: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } | TicketFault } | { move: "dispatch"; setInProgress: boolean }`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -70,7 +72,7 @@ export const claimSituation: ClaimSituation = {
   column: "ready_to_build",
   board: { id: "84", name: "widget" },
   owner: settings.owner,
-  handoff: { status: "ok" },
+  files: { status: "ok", spec: "feature-spec.md", architecture: "checkout-plan.md" },
   architectureReturnsUsed: 0,
   unadvanceable: false,
 }
@@ -81,7 +83,7 @@ test("an open lock on a ready ticket is a claim", () => {
   assert.deepEqual(decideClaim(claimSituation), { move: "claim" })
 })
 
-test("a claimed row with a good handoff dispatches and sets In Progress", () => {
+test("a claimed row with both files dispatches and sets In Progress", () => {
   assert.deepEqual(
     decideClaim({
       ...claimSituation,
@@ -96,12 +98,12 @@ test("a claimed row with a good handoff dispatches and sets In Progress", () => 
 The board id is `999` on purpose. Claim does not re-check the id. `checkClaimPin` only compares `shopup-vip/widget` to the pinned repo.
 
 ```ts
-test("an open lock is a claim even when the pin and the handoff would fail", () => {
+test("an open lock is a claim even when the pin and the files would fail", () => {
   assert.deepEqual(
     decideClaim({
       ...claimSituation,
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
       unadvanceable: true,
     }),
     { move: "claim" },
@@ -111,7 +113,7 @@ test("an open lock is a claim even when the pin and the handoff would fail", () 
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `node --experimental-strip-types --test --test-name-pattern "open lock on a ready ticket|good handoff dispatches|open lock is a claim even" test/registry.test.ts`
+Run: `node --experimental-strip-types --test --test-name-pattern "open lock on a ready ticket|both files dispatches|open lock is a claim even" test/registry.test.ts`
 
 Expected: FAIL because `../src/registry/claim.ts` does not exist.
 
@@ -119,7 +121,7 @@ Expected: FAIL because `../src/registry/claim.ts` does not exist.
 
 Add the types from this task's Interfaces to `src/registry/types.ts`. Create `src/registry/claim.ts`.
 
-Return `{ move: "claim" }` when the row status is `none`, the lock is `open`, `registered` is present, and the column is `ready_to_build`. Do not read the board name, the handoff, or `unadvanceable` on that path. Return `{ move: "dispatch", setInProgress: true }` when the row status is `claimed`, `registered` is present, `checkClaimPin(situation.registered.repo, situation.board, situation.owner)` returns ok, and the handoff status is `ok`. When `registered` is null, do not read `registered.repo`. Throw `new Error("not implemented")` for every other situation. Later tasks replace that throw.
+Return `{ move: "claim" }` when the row status is `none`, the lock is `open`, `registered` is present, and the column is `ready_to_build`. Do not read the board name, the files, or `unadvanceable` on that path. Return `{ move: "dispatch", setInProgress: true }` when the row status is `claimed`, `registered` is present, `checkClaimPin(situation.registered.repo, situation.board, situation.owner)` returns ok, and `files.status` is `ok`. When `registered` is null, do not read `registered.repo`. Throw `new Error("not implemented")` for every other situation. Later tasks replace that throw.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
@@ -131,7 +133,7 @@ Expected: PASS
 
 ```bash
 git add src/registry/types.ts src/registry/claim.ts test/fixture.ts test/registry.test.ts
-git commit -m "feat: claim a ready ticket and dispatch a good handoff"
+git commit -m "feat: claim a ready ticket and dispatch when both files parse"
 ```
 
 ---
@@ -159,7 +161,7 @@ test("a lost lock releases without deleting a row", () => {
       ...claimSituation,
       row: { status: "none", lock: "lost" },
       column: "other",
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
       board: { id: "84", name: "renamed" },
     }),
     { move: "release", deleteRow: false },
@@ -181,7 +183,7 @@ Expected: FAIL. The Task 1 no-row path only claims the happy fixture, and these 
 
 - [ ] **Step 3: Implement the no-row order in `decideClaim`**
 
-When `row.status` is `none`, return the first match: `registered === null` → `{ move: "ignore" }`; `lock === "lost"` → `{ move: "release", deleteRow: false }`; `column !== "ready_to_build"` → `{ move: "ignore" }`; otherwise `{ move: "claim" }`. Do not read the pin, the handoff, or `unadvanceable` on this path.
+When `row.status` is `none`, return the first match: `registered === null` → `{ move: "ignore" }`; `lock === "lost"` → `{ move: "release", deleteRow: false }`; `column !== "ready_to_build"` → `{ move: "ignore" }`; otherwise `{ move: "claim" }`. Do not read the pin, the files, or `unadvanceable` on this path.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -218,7 +220,7 @@ test("an unadvanceable claimed row releases even when the pin mismatches", () =>
       row: { status: "claimed" },
       unadvanceable: true,
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
     }),
     { move: "release", deleteRow: true },
   )
@@ -271,7 +273,7 @@ git commit -m "feat: release a claimed row the caller cannot advance"
 
 ---
 
-### Task 4: Escalate a bad pin and return a bad handoff
+### Task 4: Escalate a bad pin, stop on a missing file, and return a short plan
 
 **Files:**
 - Modify: `src/registry/claim.ts`
@@ -291,26 +293,35 @@ test("a missing board escalates and spends nothing", () => {
   )
 })
 
-test("a pin mismatch escalates even when the handoff is bad", () => {
+test("a pin mismatch escalates even when spec.md is missing", () => {
   assert.deepEqual(
     decideClaim({
       ...claimSituation,
       row: { status: "claimed" },
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
     }),
     { move: "escalate", fault: { code: "pin_mismatch", repo: "shopup-vip/widget", expected: "shopup-vip/renamed" } },
   )
 })
 
-test("a missing or unreadable handoff returns to architecture", () => {
+test("a missing or unreadable spec.md escalates and spends nothing", () => {
   assert.deepEqual(
     decideClaim({
       ...claimSituation,
       row: { status: "claimed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
     }),
-    { move: "return_to_architecture", fault: { code: "handoff_unavailable" } },
+    { move: "escalate", fault: { code: "files_unavailable", files: ["spec.md"] } },
+  )
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      files: { status: "unavailable", files: ["spec.md", "plan.md"] },
+      architectureReturnsUsed: 0,
+    }),
+    { move: "escalate", fault: { code: "files_unavailable", files: ["spec.md", "plan.md"] } },
   )
 })
 
@@ -319,7 +330,7 @@ test("a short plan and a repeated section keep their own faults", () => {
     decideClaim({
       ...claimSituation,
       row: { status: "claimed" },
-      handoff: { status: "missing_section", sections: ["Done when", "PRD"] },
+      files: { status: "missing_section", sections: ["Done when", "PRD"] },
     }),
     {
       move: "return_to_architecture",
@@ -334,36 +345,40 @@ test("a short plan and a repeated section keep their own faults", () => {
     decideClaim({
       ...claimSituation,
       row: { status: "claimed" },
-      handoff: { status: "duplicate_section", section: "PRD" },
+      files: { status: "duplicate_section", section: "PRD" },
     }),
     { move: "return_to_architecture", fault: { code: "duplicate_section", section: "PRD", category: "duplicate-prd" } },
   )
 })
 
 test("two spent architecture returns still return, and the third escalates", () => {
-  const unavailable = { ...claimSituation, row: { status: "claimed" as const }, handoff: { status: "unavailable" as const } }
-  assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed: 2 }), {
+  const short = {
+    ...claimSituation,
+    row: { status: "claimed" as const },
+    files: { status: "missing_section" as const, sections: ["Done when"] },
+  }
+  assert.deepEqual(decideClaim({ ...short, architectureReturnsUsed: 2 }), {
     move: "return_to_architecture",
-    fault: { code: "handoff_unavailable" },
+    fault: { code: "missing_section", sections: ["Done when"], categories: ["missing-done-when"] },
   })
-  assert.deepEqual(decideClaim({ ...unavailable, architectureReturnsUsed: 3 }), {
+  assert.deepEqual(decideClaim({ ...short, architectureReturnsUsed: 3 }), {
     move: "escalate",
-    fault: { code: "handoff_unavailable" },
+    fault: { code: "missing_section", sections: ["Done when"], categories: ["missing-done-when"] },
   })
 })
 ```
 
-`missing_section` keeps `["Done when", "PRD"]` and the categories `["missing-done-when", "missing-prd"]` in that order. `unavailable` covers both a missing file and a file that will not open; the caller collapses those before this function. A pin mismatch escalates instead of returning to ARCHITECTURE. The third spent return escalates and does not spend another. A negative or fractional count escalates too.
+`unavailable` names each of `spec` and `architecture` that is absent, matched more than once, or will not open, and it escalates at every architecture-return count. A pin mismatch escalates. A heading is not a fault. A missing gzip is not a case in these tests.
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
-Run: `node --experimental-strip-types --test --test-name-pattern "missing board escalates|pin mismatch escalates|unreadable handoff|own faults|third escalates" test/registry.test.ts`
+Run: `node --experimental-strip-types --test --test-name-pattern "missing board escalates|pin mismatch escalates|unreadable spec|own faults|third escalates" test/registry.test.ts`
 
-Expected: FAIL. The claimed path still dispatches a bad handoff, or throws once the pin fails.
+Expected: FAIL. The claimed path still dispatches when a file is missing, or throws once the pin fails.
 
-- [ ] **Step 3: Implement the pin and handoff checks**
+- [ ] **Step 3: Implement the pin and file checks**
 
-After the Task 3 releases, and only when `registered` is present: call `checkClaimPin(registered.repo, board, owner)`. On `board_missing` or `pin_mismatch`, return `{ move: "escalate", fault: refusal }` using that refusal's fields. When the handoff status is not `ok`, map it to a fault: `unavailable` → `{ code: "handoff_unavailable" }`; `missing_section` → `{ code: "missing_section", sections, categories }` with the same array and one category per title, in that order; `duplicate_section` → `{ code: "duplicate_section", section, category }`. The categories are `missing-prd`, `missing-architecture`, `missing-done-when`, `missing-allowed-paths`, and the `duplicate-*` forms of those four titles. If `architectureReturnsUsed` is an integer from 0 through 2, return `{ move: "return_to_architecture", fault }`. Otherwise return `{ move: "escalate", fault }`. Keep the Task 1 dispatch for a handoff whose status is `ok`, including when the count is already 3 or more.
+After the Task 3 releases, and only when `registered` is present: call `checkClaimPin(registered.repo, board, owner)`. On `board_missing` or `pin_mismatch`, return `{ move: "escalate", fault: refusal }` using that refusal's fields. When `files.status` is `unavailable`, return `{ move: "escalate", fault: { code: "files_unavailable", files } }` and do not read `architectureReturnsUsed`. Do not return to ARCHITECTURE for a heading. When `files.status` is `ok`, return `{ move: "dispatch", setInProgress: true }`, including when the count is already 3 or more or is negative.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 
@@ -375,7 +390,7 @@ Expected: PASS
 
 ```bash
 git add src/registry/claim.ts test/registry.test.ts
-git commit -m "feat: escalate a bad pin and return a bad handoff"
+git commit -m "feat: escalate a missing file and return a short plan"
 ```
 
 ---
@@ -400,7 +415,7 @@ test("a bound job is ignored even when the row is unadvanceable", () => {
       registered: null,
       row: { status: "dispatched", jobBound: true },
       column: "other",
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
       unadvanceable: true,
     }),
     { move: "ignore" },
@@ -429,21 +444,21 @@ test("an unadvanceable dispatched row with no job releases and deletes the row",
   )
 })
 
-test("an unbound dispatched row dispatches again even when the column and the handoff are bad", () => {
+test("an unbound dispatched row dispatches again even when the column and the files are bad", () => {
   assert.deepEqual(
     decideClaim({
       ...claimSituation,
       row: { status: "dispatched", jobBound: false },
       column: "other",
       board: { id: "84", name: "renamed" },
-      handoff: { status: "unavailable" },
+      files: { status: "unavailable", files: ["spec.md"] },
     }),
     { move: "dispatch", setInProgress: false },
   )
 })
 ```
 
-The bound job is `ignore` even though `registered` is null and `unadvanceable` is set. Those later checks would release the row. The unbound re-dispatch leaves `setInProgress` false and does not read the column, the pin, or the handoff.
+The bound job is `ignore` even though `registered` is null and `unadvanceable` is set. Those later checks would release the row. The unbound re-dispatch leaves `setInProgress` false and does not read the column, the pin, or the files.
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
@@ -453,7 +468,7 @@ Expected: FAIL. A DISPATCHED row still throws.
 
 - [ ] **Step 3: Implement the DISPATCHED order**
 
-When `row.status` is `dispatched`, return the first match: `jobBound` → `{ move: "ignore" }`; `registered === null` → `{ move: "release", deleteRow: true }`; `unadvanceable` → `{ move: "release", deleteRow: true }`; otherwise `{ move: "dispatch", setInProgress: false }`. Do not read the column, the pin, or the handoff on this path. Remove the `not implemented` throw.
+When `row.status` is `dispatched`, return the first match: `jobBound` → `{ move: "ignore" }`; `registered === null` → `{ move: "release", deleteRow: true }`; `unadvanceable` → `{ move: "release", deleteRow: true }`; otherwise `{ move: "dispatch", setInProgress: false }`. Do not read the column, the pin, or the files on this path. Remove the `not implemented` throw.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 

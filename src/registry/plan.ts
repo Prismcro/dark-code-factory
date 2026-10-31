@@ -1,45 +1,30 @@
-import type { PlanResult } from "./types.ts"
+import type { TicketFiles, TicketRole } from "./types.ts"
 
-const headings = ["PRD", "Architecture", "Done when", "Allowed paths"] as const
-
-type Heading = (typeof headings)[number]
-
-export function parsePlan(markdown: string): PlanResult {
-  const text = markdown.replace(/\r\n?/g, "\n").replace(/^\uFEFF/, "")
-  const bodies = new Map<Heading, string>()
-  let current: Heading | null = null
-  let lines: string[] = []
-  const flush = () => {
-    if (current) bodies.set(current, lines.join("\n").trim())
+export function matchTicketFiles(names: readonly string[]): TicketFiles {
+  const spec: string[] = []
+  const architecture: string[] = []
+  for (const name of names) {
+    const role = roleOf(name)
+    if (role === "spec") spec.push(name)
+    if (role === "architecture") architecture.push(name)
   }
-  for (const line of text.split("\n")) {
-    const match = /^#{1,6} (.+)$/.exec(line)
-    const title = match?.[1]
-    if (!isHeading(title)) {
-      if (current) lines.push(line)
-      continue
-    }
-    if (current === title || bodies.has(title)) {
-      return { ok: false, refusal: { code: "duplicate_section", section: title } }
-    }
-    flush()
-    current = title
-    lines = []
+  const files: TicketRole[] = []
+  if (spec.length !== 1) files.push("spec")
+  if (architecture.length !== 1) files.push("architecture")
+  const specName = spec[0]
+  const architectureName = architecture[0]
+  if (files.length > 0 || specName === undefined || architectureName === undefined) {
+    return { status: "unavailable", files }
   }
-  flush()
-  const missing = headings.filter((title) => !bodies.get(title))
-  if (missing.length > 0) return { ok: false, refusal: { code: "missing_section", sections: [...missing] } }
-  return {
-    ok: true,
-    plan: {
-      prd: bodies.get("PRD") ?? "",
-      architecture: bodies.get("Architecture") ?? "",
-      doneWhen: bodies.get("Done when") ?? "",
-      allowedPaths: bodies.get("Allowed paths") ?? "",
-    },
-  }
+  return { status: "ok", spec: specName, architecture: architectureName }
 }
 
-function isHeading(title: string | undefined): title is Heading {
-  return headings.includes(title as Heading)
+function roleOf(name: string): TicketRole | null {
+  if (!name.toLowerCase().endsWith(".md")) return null
+  const lower = name.toLowerCase()
+  const spec = lower.includes("spec")
+  const plan = lower.includes("plan")
+  if (spec && !plan) return "spec"
+  if (plan && !spec) return "architecture"
+  return null
 }
