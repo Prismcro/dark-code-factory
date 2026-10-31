@@ -265,3 +265,35 @@ test("a lost lock releases without deleting a row", () => {
 test("a ticket that is not Ready to Build is ignored", () => {
   assert.deepEqual(decideClaim({ ...claimSituation, column: "other" }), { move: "ignore" })
 })
+
+test("an unadvanceable claimed row releases even when the pin mismatches", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      unadvanceable: true,
+      board: { id: "84", name: "renamed" },
+      handoff: { status: "unavailable" },
+    }),
+    { move: "release", deleteRow: true },
+  )
+})
+
+test("a claimed row on an unregistered board releases and deletes the row", () => {
+  assert.deepEqual(
+    decideClaim({ ...claimSituation, row: { status: "claimed" }, registered: null }),
+    { move: "release", deleteRow: true },
+  )
+})
+
+test("a moved card releases even when the pin would mismatch", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "claimed" },
+      column: "other",
+      board: { id: "84", name: "renamed" },
+    }),
+    { move: "release", deleteRow: true },
+  )
+})
