@@ -14,3 +14,11 @@ it("keeps secret bindings and does not declare one", () => {
   assert.equal(workerTf.includes('keep_bindings = ["secret_text"]'), true)
   assert.equal(workerTf.includes('type = "secret_text"'), false)
 })
+
+it("enables vector without rotating the database password", () => {
+  const sql = readFileSync(new URL("../infra/vector.sql", import.meta.url), "utf8")
+  const supabaseTf = readFileSync(new URL("../infra/supabase.tf", import.meta.url), "utf8")
+  assert.equal(sql, "create extension if not exists vector with schema extensions;\n")
+  assert.equal(supabaseTf.includes("random_password"), true)
+  assert.equal(supabaseTf.includes("keepers"), false)
+})

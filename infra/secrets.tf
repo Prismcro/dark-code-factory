@@ -88,3 +88,61 @@ resource "terraform_data" "github_app_private_key" {
     working_dir = abspath("${path.module}/..")
   }
 }
+
+module "supabase_db_password" {
+  source = "./modules/checksum"
+
+  value    = random_password.database.result
+  previous = fileexists("${path.module}/.memory/supabase_db_password.sha") ? file("${path.module}/.memory/supabase_db_password.sha") : ""
+}
+
+resource "local_file" "supabase_db_password" {
+  filename   = "${path.module}/.memory/supabase_db_password.sha"
+  content    = module.supabase_db_password.checksum
+  depends_on = [terraform_data.supabase_db_password]
+}
+
+resource "terraform_data" "supabase_db_password" {
+  depends_on = [data.external.operator_tokens]
+
+  triggers_replace = {
+    checksum = module.supabase_db_password.checksum
+  }
+
+  provisioner "local-exec" {
+    command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts SUPABASE_DB_PASSWORD supabase_db_password"
+    working_dir = abspath("${path.module}/..")
+    environment = {
+      TF_VAR_supabase_db_password = random_password.database.result
+    }
+  }
+}
+
+module "supabase_service_role_key" {
+  source = "./modules/checksum"
+
+  value    = data.supabase_apikeys.factory.service_role_key
+  previous = fileexists("${path.module}/.memory/supabase_service_role_key.sha") ? file("${path.module}/.memory/supabase_service_role_key.sha") : ""
+}
+
+resource "local_file" "supabase_service_role_key" {
+  filename   = "${path.module}/.memory/supabase_service_role_key.sha"
+  content    = module.supabase_service_role_key.checksum
+  depends_on = [terraform_data.supabase_service_role_key]
+}
+
+resource "terraform_data" "supabase_service_role_key" {
+  depends_on = [data.external.operator_tokens]
+
+  triggers_replace = {
+    checksum = module.supabase_service_role_key.checksum
+  }
+
+  provisioner "local-exec" {
+    command     = "node --experimental-strip-types infra/scripts/put-worker-secret.ts SUPABASE_SERVICE_ROLE_KEY supabase_service_role_key"
+    working_dir = abspath("${path.module}/..")
+    environment = {
+      TF_VAR_supabase_service_role_key = data.supabase_apikeys.factory.service_role_key
+    }
+  }
+}

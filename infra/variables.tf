@@ -2,6 +2,14 @@ variable "cloudflare_account_id" {
   type = string
 }
 
+variable "region" {
+  type = string
+}
+
+variable "supabase_organization_id" {
+  type = string
+}
+
 variable "claude_api_key" {
   type      = string
   default   = ""
