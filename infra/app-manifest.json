@@ -1,0 +1,10 @@
+{
+  "name": "dark-code-factory",
+  "public": false,
+  "default_permissions": {
+    "contents": "write",
+    "pull_requests": "write",
+    "metadata": "read",
+    "actions": "write"
+  }
+}

@@ -64,7 +64,7 @@ function stageRootModule(): { root: string; moduleDir: string } {
   const moduleDir = join(root, "infra")
   mkdirSync(join(moduleDir, "modules", "checksum"), { recursive: true })
   mkdirSync(join(moduleDir, "scripts"), { recursive: true })
-  for (const file of ["versions.tf", "variables.tf", "secrets.tf", "supabase.tf"]) {
+  for (const file of ["versions.tf", "variables.tf", "secrets.tf", "supabase.tf", "github.tf"]) {
     cpSync(join(repoRoot, "infra", file), join(moduleDir, file))
   }
   cpSync(
@@ -111,6 +111,8 @@ function applyStaged(
   env.TF_VAR_cloudflare_account_id = "00000000000000000000000000000000"
   env.TF_VAR_region = "us-east-1"
   env.TF_VAR_supabase_organization_id = "test-org"
+  env.TF_VAR_github_owner = "acme"
+  env.TF_VAR_factory_repository = "acme/widget"
   env.TF_IN_AUTOMATION = "1"
   return spawnSync(
     "tofu",

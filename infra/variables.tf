@@ -27,3 +27,11 @@ variable "github_app_private_key" {
   default   = ""
   sensitive = true
 }
+
+variable "github_owner" {
+  type = string
+}
+
+variable "factory_repository" {
+  type = string
+}
