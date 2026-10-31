@@ -5,13 +5,14 @@ const headings = ["PRD", "Architecture", "Done when", "Allowed paths"] as const
 type Heading = (typeof headings)[number]
 
 export function parsePlan(markdown: string): PlanResult {
+  const text = markdown.replace(/\r\n?/g, "\n")
   const bodies = new Map<Heading, string>()
   let current: Heading | null = null
   let lines: string[] = []
   const flush = () => {
     if (current) bodies.set(current, lines.join("\n").trim())
   }
-  for (const line of markdown.split("\n")) {
+  for (const line of text.split("\n")) {
     const match = /^#{1,6} (.+)$/.exec(line)
     const title = match?.[1]
     if (!isHeading(title)) {

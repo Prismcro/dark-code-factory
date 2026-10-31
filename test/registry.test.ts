@@ -207,3 +207,7 @@ test("Done when is kept as text, and other headings stay in the body", () => {
     },
   })
 })
+
+test("a plan with Windows line endings has the same four sections", () => {
+  assert.deepEqual(parsePlan(planMarkdown.replaceAll("\n", "\r\n")), parsePlan(planMarkdown))
+})
