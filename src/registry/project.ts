@@ -24,18 +24,28 @@ export function acceptProject(
   path: string,
   text: string,
   evidence: Evidence,
-  _settings: Settings,
+  settings: Settings,
 ): ProjectResult {
   const named = boardName(path)
   if (!named.ok) return named
   const shaped = projectShape(text, named.name)
   if (!shaped.ok) return shaped
   const file = shaped.file
+  const board = evidence.board
+  if (!board) return { ok: false, refusal: { code: "board_missing" } }
+  if (board.id !== file.board_id) {
+    return { ok: false, refusal: { code: "board_id_mismatch", fileBoardId: file.board_id, evidenceBoardId: board.id } }
+  }
+  if (!evidence.repo.exists) return { ok: false, refusal: { code: "repo_missing", repo: file.repo } }
+  if (!evidence.repo.appInstalled) return { ok: false, refusal: { code: "app_not_installed", repo: file.repo } }
+  const expected = `${settings.owner}/${board.name}`
+  if (file.repo !== expected) return { ok: false, refusal: { code: "pin_mismatch", repo: file.repo, expected } }
+  if (file.repo === settings.factoryRepo) return { ok: false, refusal: { code: "factory_repo", repo: file.repo } }
   return {
     ok: true,
     project: {
       boardId: file.board_id,
-      boardName: evidence.board?.name ?? "",
+      boardName: board.name,
       repo: file.repo,
       mergeSwitch: file.merge_switch ?? false,
       tokenCap: file.token_cap ?? 200_000,

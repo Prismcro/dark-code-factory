@@ -11,6 +11,8 @@ import {
   widgetYamlWithSwitch,
 } from "./fixture.ts"
 
+const open = { exists: true, appInstalled: true }
+
 test("a project file and a four-section plan are accepted", () => {
   assert.deepEqual(acceptProject(widgetPath, widgetYaml, widgetEvidence, settings), {
     ok: true,
@@ -81,4 +83,56 @@ test("a file that is not the project shape is malformed", () => {
       refusal: { code: "project_malformed" },
     })
   }
+})
+
+test("a missing board wins over a missing repository", () => {
+  assert.deepEqual(
+    acceptProject(widgetPath, widgetYaml, { board: null, repo: { exists: false, appInstalled: false } }, settings),
+    { ok: false, refusal: { code: "board_missing" } },
+  )
+})
+
+test("a different board id is a mismatch", () => {
+  assert.deepEqual(
+    acceptProject(widgetPath, widgetYaml, { board: { id: "99", name: "widget" }, repo: open }, settings),
+    { ok: false, refusal: { code: "board_id_mismatch", fileBoardId: "84", evidenceBoardId: "99" } },
+  )
+})
+
+test("a missing repository wins over an App that is also not installed", () => {
+  assert.deepEqual(
+    acceptProject(widgetPath, widgetYaml, { board: widgetEvidence.board, repo: { exists: false, appInstalled: false } }, settings),
+    { ok: false, refusal: { code: "repo_missing", repo: "shopup-vip/widget" } },
+  )
+})
+
+test("an existing repository without the App installed is refused", () => {
+  assert.deepEqual(
+    acceptProject(widgetPath, widgetYaml, { board: widgetEvidence.board, repo: { exists: true, appInstalled: false } }, settings),
+    { ok: false, refusal: { code: "app_not_installed", repo: "shopup-vip/widget" } },
+  )
+})
+
+test("a pin that is not owner plus the current board name is a mismatch", () => {
+  assert.deepEqual(
+    acceptProject(widgetPath, widgetYaml, { board: { id: "84", name: "renamed" }, repo: open }, settings),
+    { ok: false, refusal: { code: "pin_mismatch", repo: "shopup-vip/widget", expected: "shopup-vip/renamed" } },
+  )
+})
+
+test("the factory repository is refused after the pin matches", () => {
+  const path = "projects/dark-code-factory.yaml"
+  const text = widgetYaml.replaceAll("widget", "dark-code-factory")
+  assert.deepEqual(
+    acceptProject(path, text, { board: { id: "84", name: "dark-code-factory" }, repo: open }, settings),
+    { ok: false, refusal: { code: "factory_repo", repo: "shopup-vip/dark-code-factory" } },
+  )
+})
+
+test("a renamed board wins over the factory-repo check", () => {
+  const text = widgetYaml.replace("repo: shopup-vip/widget", "repo: shopup-vip/dark-code-factory")
+  assert.deepEqual(
+    acceptProject("projects/dark-code-factory.yaml", text, { board: { id: "84", name: "renamed" }, repo: open }, settings),
+    { ok: false, refusal: { code: "pin_mismatch", repo: "shopup-vip/dark-code-factory", expected: "shopup-vip/renamed" } },
+  )
 })
