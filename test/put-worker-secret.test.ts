@@ -108,6 +108,7 @@ function applyStaged(
   delete env.TF_VAR_github_app_private_key
   if (present.cloudflare !== undefined) env.CLOUDFLARE_API_TOKEN = present.cloudflare
   if (present.supabase !== undefined) env.SUPABASE_ACCESS_TOKEN = present.supabase
+  env.TF_VAR_cloudflare_account_id = "00000000000000000000000000000000"
   env.TF_IN_AUTOMATION = "1"
   return spawnSync(
     "tofu",

@@ -1,3 +1,7 @@
+variable "cloudflare_account_id" {
+  type = string
+}
+
 variable "claude_api_key" {
   type      = string
   default   = ""
