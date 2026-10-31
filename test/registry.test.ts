@@ -244,3 +244,24 @@ test("an open lock is a claim even when the pin and the handoff would fail", () 
     { move: "claim" },
   )
 })
+
+test("an unregistered ticket with no row is ignored", () => {
+  assert.deepEqual(decideClaim({ ...claimSituation, registered: null }), { move: "ignore" })
+})
+
+test("a lost lock releases without deleting a row", () => {
+  assert.deepEqual(
+    decideClaim({
+      ...claimSituation,
+      row: { status: "none", lock: "lost" },
+      column: "other",
+      handoff: { status: "unavailable" },
+      board: { id: "84", name: "renamed" },
+    }),
+    { move: "release", deleteRow: false },
+  )
+})
+
+test("a ticket that is not Ready to Build is ignored", () => {
+  assert.deepEqual(decideClaim({ ...claimSituation, column: "other" }), { move: "ignore" })
+})

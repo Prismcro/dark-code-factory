@@ -3,10 +3,10 @@ import type { ClaimMove, ClaimSituation } from "./types.ts"
 
 export function decideClaim(situation: ClaimSituation): ClaimMove {
   if (situation.row.status === "none") {
-    if (situation.row.lock === "open" && situation.registered && situation.column === "ready_to_build") {
-      return { move: "claim" }
-    }
-    throw new Error("not implemented")
+    if (situation.registered === null) return { move: "ignore" }
+    if (situation.row.lock === "lost") return { move: "release", deleteRow: false }
+    if (situation.column !== "ready_to_build") return { move: "ignore" }
+    return { move: "claim" }
   }
   if (situation.row.status === "claimed" && situation.registered && situation.handoff.status === "ok") {
     const pin = checkClaimPin(situation.registered.repo, situation.board, situation.owner)
