@@ -54,7 +54,10 @@ export function acceptProject(
   }
 }
 
-export function checkClaimPin(_pinnedRepo: string, _board: Board | null, _owner: string): ClaimResult {
+export function checkClaimPin(pinnedRepo: string, board: Board | null, owner: string): ClaimResult {
+  if (!board) return { ok: false, refusal: { code: "board_missing" } }
+  const expected = `${owner}/${board.name}`
+  if (pinnedRepo !== expected) return { ok: false, refusal: { code: "pin_mismatch", repo: pinnedRepo, expected } }
   return { ok: true }
 }
 

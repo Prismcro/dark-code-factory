@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { parsePlan } from "../src/registry/plan.ts"
-import { acceptProject } from "../src/registry/project.ts"
+import { acceptProject, checkClaimPin } from "../src/registry/project.ts"
 import {
   planMarkdown,
   settings,
@@ -135,4 +135,27 @@ test("a renamed board wins over the factory-repo check", () => {
     acceptProject("projects/dark-code-factory.yaml", text, { board: { id: "84", name: "renamed" }, repo: open }, settings),
     { ok: false, refusal: { code: "pin_mismatch", repo: "shopup-vip/dark-code-factory", expected: "shopup-vip/renamed" } },
   )
+})
+
+test("claim accepts the board name that matches the pin", () => {
+  const accepted = acceptProject(widgetPath, widgetYaml, widgetEvidence, settings)
+  assert.equal(accepted.ok, true)
+  if (!accepted.ok) return
+  assert.deepEqual(checkClaimPin(accepted.project.repo, { id: "999", name: "widget" }, settings.owner), {
+    ok: true,
+  })
+})
+
+test("claim refuses a missing board", () => {
+  assert.deepEqual(checkClaimPin("shopup-vip/widget", null, settings.owner), {
+    ok: false,
+    refusal: { code: "board_missing" },
+  })
+})
+
+test("claim refuses a renamed board without changing the pin", () => {
+  assert.deepEqual(checkClaimPin("shopup-vip/widget", { id: "84", name: "renamed" }, settings.owner), {
+    ok: false,
+    refusal: { code: "pin_mismatch", repo: "shopup-vip/widget", expected: "shopup-vip/renamed" },
+  })
 })
