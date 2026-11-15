@@ -3,6 +3,8 @@ infra/.memory/
 *.tfstate
 *.tfstate.*
 *.tfvars
+tfplan
+*.tfplan
 **/.terraform/
 .env
 .env.local
