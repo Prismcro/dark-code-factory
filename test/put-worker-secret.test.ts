@@ -93,6 +93,32 @@ it("puts the secret and drains a failed response", async () => {
   assert.notEqual(code, 0)
 })
 
+it("retries Cloudflare concurrent-modification 409 then succeeds", async () => {
+  let attempts = 0
+  const fetchImpl: typeof fetch = async () => {
+    attempts += 1
+    if (attempts < 3) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          errors: [{ code: 11024, message: "The Worker was modified concurrently by another request." }],
+        }),
+        { status: 409, statusText: "Conflict" },
+      )
+    }
+    return new Response("{}", { status: 200, statusText: "OK" })
+  }
+  const code = await putSecret(
+    { method: "PUT", name: "CLAUDE_API_KEY", text: "sk-new", type: "secret_text" },
+    "account-id",
+    "token-value",
+    fetchImpl,
+    () => Promise.resolve(),
+  )
+  assert.equal(code, 0)
+  assert.equal(attempts, 3)
+})
+
 it("writes the missing name to stderr", () => {
   const script = join(repoRoot, "infra/scripts/put-worker-secret.ts")
   const run = (args: string[], env: NodeJS.ProcessEnv = process.env) =>

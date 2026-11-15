@@ -56,7 +56,8 @@ resource "local_file" "shopup_token" {
 }
 
 resource "terraform_data" "shopup_token" {
-  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
+  # Serialize Worker secret PUTs — parallel applies hit Cloudflare 409/11024.
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory, terraform_data.claude_api_key]
 
   triggers_replace = {
     checksum = module.shopup_token.checksum
@@ -86,7 +87,7 @@ resource "local_file" "github_app_private_key" {
 }
 
 resource "terraform_data" "github_app_private_key" {
-  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory, terraform_data.shopup_token]
 
   triggers_replace = {
     checksum = module.github_app_private_key.checksum
@@ -116,7 +117,7 @@ resource "local_file" "supabase_db_password" {
 }
 
 resource "terraform_data" "supabase_db_password" {
-  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory, terraform_data.github_app_private_key]
 
   triggers_replace = {
     checksum = module.supabase_db_password.checksum
@@ -146,7 +147,7 @@ resource "local_file" "supabase_service_role_key" {
 }
 
 resource "terraform_data" "supabase_service_role_key" {
-  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory]
+  depends_on = [data.external.operator_tokens, cloudflare_workers_script.factory, terraform_data.supabase_db_password]
 
   triggers_replace = {
     checksum = module.supabase_service_role_key.checksum

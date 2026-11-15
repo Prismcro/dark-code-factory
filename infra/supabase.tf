@@ -9,7 +9,7 @@ resource "supabase_project" "factory" {
   organization_id   = var.supabase_organization_id
   name              = "dark-code-factory"
   region            = var.region
-  instance_size     = "micro"
+  # Free plan rejects desired_instance_size; omit and take the org default.
   database_password = random_password.database.result
 
   # service_role_key is empty unless the legacy JWT keys are enabled.
@@ -24,6 +24,14 @@ data "supabase_apikeys" "factory" {
 # The direct host db.<ref>.supabase.co is IPv6-only.
 data "supabase_pooler" "factory" {
   project_ref = supabase_project.factory.id
+}
+
+locals {
+  # API often returns only transaction (:6543). Session mode is the same host on :5432.
+  pooler_session_url = coalesce(
+    try(data.supabase_pooler.factory.url["session"], ""),
+    replace(try(data.supabase_pooler.factory.url["transaction"], ""), ":6543/", ":5432/"),
+  )
 }
 
 resource "terraform_data" "vector" {
@@ -60,7 +68,7 @@ resource "terraform_data" "vector" {
     environment = {
       PGPASSWORD                  = random_password.database.result
       PGSSLMODE                   = "require"
-      SUPABASE_SESSION_POOLER_URL = lookup(data.supabase_pooler.factory.url, "session", "")
+      SUPABASE_SESSION_POOLER_URL = local.pooler_session_url
     }
   }
 }

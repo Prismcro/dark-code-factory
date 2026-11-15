@@ -15,27 +15,43 @@ export function secretWrite(
   }
 }
 
+const putSecretRetries = 5
+
 export async function putSecret(
   write: { method: "PUT"; name: string; text: string; type: "secret_text" },
   accountId: string,
   token: string,
   fetchImpl: typeof fetch = fetch,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): Promise<number> {
   const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/dark-code-factory/secrets`
-  const response = await fetchImpl(url, {
-    method: write.method,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ name: write.name, text: write.text, type: write.type }),
-  })
-  const body = await response.text()
-  if (!response.ok) {
-    process.stderr.write(`${response.status} ${response.statusText}\n${body}\n`)
-    return 1
+  // ponytail: Cloudflare rejects parallel Worker secret PUTs with 409/11024; retry with backoff.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetchImpl(url, {
+        method: write.method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: write.name, text: write.text, type: write.type }),
+      })
+      const body = await response.text()
+      if (response.ok) return 0
+      if (response.status === 409 && attempt < putSecretRetries) {
+        await sleep(200 * 2 ** attempt)
+        continue
+      }
+      process.stderr.write(`${response.status} ${response.statusText}\n${body}\n`)
+      return 1
+    } catch (error) {
+      if (attempt < putSecretRetries) {
+        await sleep(200 * 2 ** attempt)
+        continue
+      }
+      throw error
+    }
   }
-  return 0
 }
 
 function missing(name: string): void {
