@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Implementation status (2026-11-15):** complete — Tasks 1–6 shipped on `feature/dcf-control-plane`; live `tofu apply` succeeded (Worker, Supabase+vector, App install, secrets). Plan checkboxes below were not backfilled.
+
 **Goal:** Create the factory Worker, the Supabase project, and the Worker secrets with OpenTofu, so a later apply with empty secret inputs changes nothing live.
 
 **Architecture:** A checksum module turns an empty value into the previous checksum and a new value into its sha256. OpenTofu stores that checksum in a gitignored file and runs a PUT only when it changes. The Worker script upload does not declare those secrets. The GitHub App script creates the App once, then installs it on the factory repository, and a retry does not create a second App.

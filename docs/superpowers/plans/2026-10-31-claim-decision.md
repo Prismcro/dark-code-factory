@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Implementation status (2026-11-15):** complete for this plan's pure `decideClaim` (+ tests). Not in scope here: Supabase schema, unique-constraint insert, Worker cron, ShopUp writes, or `workflow_dispatch` (F2 remainder). Plan checkboxes below were not backfilled.
+
 **Goal:** Decide the one next move for a claim, including a row stuck in CLAIMED or DISPATCHED, from caller-supplied evidence.
 
 Revised: 2026-10-31, with the parent intake change. The files field is the outcome of `matchTicketFiles`: `ok` with the two names, or `unavailable` with the roles `spec` and `architecture`. A missing, ambiguous, or unreadable file escalates and spends no architecture return. A missing or repeated heading is not an input and does not spend a return. The gzip handoff is not an input. Tasks below that still return to ARCHITECTURE for a section are withdrawn.

@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Implementation status (2026-11-15):** complete for this plan's pure contract (`acceptProject`, `checkClaimPin`, `matchTicketFiles` + tests). Not in scope here: live registry sync, `projects/*.yaml` files on disk, or rulesets (later F1 remainder / F5). Plan checkboxes below were not backfilled.
+
 **Goal:** Accept or refuse a `projects/<board name>.yaml` file from caller-supplied evidence, check the claim-time pin, and match a spec markdown and an architecture markdown by filename.
 
 Revised: 2026-10-31, with the parent intake change. `matchTicketFiles` takes attachment names. The spec file's name contains `spec` and not `plan`. The architecture file's name contains `plan` and not `spec`. The match ignores case. This plan does not read headings or the description. A gzip handoff is not an input, and a missing gzip is not a refusal. Tasks below that still call `parsePlan` or require the headings `PRD`, `Architecture`, `Done when`, and `Allowed paths` are withdrawn.
