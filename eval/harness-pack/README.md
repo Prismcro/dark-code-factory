@@ -19,8 +19,8 @@ Only after a measured **holdout** improvement. Never bump from train-only gains.
 
 ## Expectations
 
-- `expect = "pass"` — stub/agent must resolve without regression.
-- `expect = "fail-plausible"` — must stay unresolved; resolving it fails the pack (Legacy-Bench lesson).
+- `expect = "pass"` — stub/agent must resolve without regression; these tasks feed `resolve_rate` / `zero_regression_rate`.
+- `expect = "fail-plausible"` — must stay unresolved; resolving it fails the pack (Legacy-Bench lesson). Not scored in rates; checked via `evaluateTaskExpectation`.
 
 ## Local
 
