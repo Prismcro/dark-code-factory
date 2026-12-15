@@ -35,7 +35,8 @@ export function validateHoldoutCommands(
 }
 
 function parseHttp(line: string): HttpHoldoutCheck | null {
-  const match = /^(?:HTTP|http)\s+(\/\S*)$/.exec(line)
+  const match = /^(?:HTTP|http)\s+(\/[^\s/][^\s]*|\/)$/.exec(line)
   if (!match || match[1] === undefined) return null
+  if (match[1].startsWith("//")) return null
   return { kind: "http", path: match[1] }
 }

@@ -67,3 +67,35 @@ test("compareToBaseline fails holdout zero_regression_rate drop beyond delta", (
   if (result.ok) return
   assert.ok(result.reasons.some((r) => r.includes("zero_regression_rate")))
 })
+
+test("compareToBaseline fails when scored holdout set is empty", () => {
+  const baseline: Baseline = {
+    deltas: { resolve: 0.05, regression: 0.05 },
+    train: { resolve_rate: 1, zero_regression_rate: 1 },
+    holdout: { resolve_rate: 1, zero_regression_rate: 1 },
+  }
+  const result = compareToBaseline(
+    {
+      train: aggregateSplit([], "train"),
+      holdout: aggregateSplit([], "holdout"),
+    },
+    baseline,
+    { holdoutScoredCount: 0 },
+  )
+  assert.equal(result.ok, false)
+})
+
+test("compareToBaseline uses 0.05 when deltas missing", () => {
+  const baseline = {
+    train: { resolve_rate: 1, zero_regression_rate: 1 },
+    holdout: { resolve_rate: 1, zero_regression_rate: 1 },
+  } as Baseline
+  const result = compareToBaseline(
+    {
+      train: { resolve_rate: 1, zero_regression_rate: 1 },
+      holdout: { resolve_rate: 0.9, zero_regression_rate: 1 },
+    },
+    baseline,
+  )
+  assert.equal(result.ok, false)
+})

@@ -35,4 +35,8 @@ test("validateHoldoutCommands refuses unknown commands and bad HTTP", () => {
     ok: false,
     refusal: { code: "holdout_command_not_allowed", line: "HTTP health" },
   })
+  assert.deepEqual(validateHoldoutCommands(["HTTP //evil.example/x"], []), {
+    ok: false,
+    refusal: { code: "holdout_command_not_allowed", line: "HTTP //evil.example/x" },
+  })
 })

@@ -36,6 +36,49 @@ test("stripHoldoutWhen removes the heading and body and leaves other sections", 
   assert.equal(extractHoldoutWhen(stripped), null)
 })
 
+test("stripHoldoutWhen keeps nested content under Holdout when until same-or-higher heading", () => {
+  const nested = `## Holdout when
+
+HTTP /a
+
+### Details
+
+HTTP /secret-nested
+
+## Done when
+
+npm test
+`
+  const stripped = stripHoldoutWhen(nested)
+  assert.equal(stripped.includes("Holdout when"), false)
+  assert.equal(stripped.includes("HTTP /a"), false)
+  assert.equal(stripped.includes("HTTP /secret-nested"), false)
+  assert.equal(stripped.includes("## Done when"), true)
+})
+
+test("stripHoldoutWhen ignores fenced Holdout when samples", () => {
+  const fenced = `# Plan
+
+\`\`\`md
+## Holdout when
+
+HTTP /example
+\`\`\`
+
+## Holdout when
+
+HTTP /real-secret
+
+## Done when
+
+npm test
+`
+  const stripped = stripHoldoutWhen(fenced)
+  assert.equal(stripped.includes("HTTP /real-secret"), false)
+  assert.equal(stripped.includes("HTTP /example"), true)
+  assert.equal(extractHoldoutWhen(stripped), null)
+})
+
 test("resolveHoldoutMarkdown prefers attachment and flags ignored heading", () => {
   assert.deepEqual(resolveHoldoutMarkdown({ attachment: null, architectureMarkdown: architecture }), {
     source: "heading",

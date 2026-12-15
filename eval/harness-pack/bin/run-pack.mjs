@@ -43,11 +43,14 @@ for (const taskId of taskIds) {
   }
 }
 
+const holdoutScored = results.filter((r) => r.split === "holdout")
 const current = {
   train: aggregateSplit(results, "train"),
   holdout: aggregateSplit(results, "holdout"),
 }
-const gate = compareToBaseline(current, baseline)
+const gate = compareToBaseline(current, baseline, {
+  holdoutScoredCount: holdoutScored.length,
+})
 const summary = { current, gate, expectationFailures, scoredTasks: results.length }
 
 console.log(JSON.stringify(summary, null, 2))

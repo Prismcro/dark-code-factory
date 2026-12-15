@@ -1,16 +1,20 @@
 export function extractHoldoutWhen(architectureMarkdown: string): string | null {
-  const range = holdoutRange(architectureMarkdown)
+  const range = firstHoldoutRange(architectureMarkdown)
   if (!range) return null
   const body = architectureMarkdown.slice(range.bodyStart, range.end).trim()
   return body === "" ? null : body
 }
 
 export function stripHoldoutWhen(architectureMarkdown: string): string {
-  const range = holdoutRange(architectureMarkdown)
-  if (!range) return architectureMarkdown
-  const before = architectureMarkdown.slice(0, range.headingStart)
-  const after = architectureMarkdown.slice(range.end)
-  return `${before}${after}`.replace(/\n{3,}/g, "\n\n").trimEnd()
+  let text = architectureMarkdown
+  for (;;) {
+    const range = firstHoldoutRange(text)
+    if (!range) break
+    const before = text.slice(0, range.headingStart)
+    const after = text.slice(range.end)
+    text = `${before}${after}`
+  }
+  return text.replace(/\n{3,}/g, "\n\n").trimEnd()
 }
 
 export function resolveHoldoutMarkdown(input: {
@@ -31,22 +35,42 @@ export function resolveHoldoutMarkdown(input: {
   return { source: "none", markdown: "", ignoredHeading: false }
 }
 
-function holdoutRange(
+function firstHoldoutRange(
   markdown: string,
 ): { headingStart: number; bodyStart: number; end: number } | null {
-  const lines = markdown.split(/(?<=\n)/)
+  const lines = splitKeepingNewlines(markdown)
   let offset = 0
+  let inFence = false
   let headingStart = -1
   let bodyStart = -1
+  let headingLevel = 0
   for (const line of lines) {
-    if (headingStart < 0 && /^#{1,6} Holdout when\s*$/.test(line.replace(/\n$/, ""))) {
-      headingStart = offset
-      bodyStart = offset + line.length
-    } else if (headingStart >= 0 && /^#{1,6} /.test(line)) {
-      return { headingStart, bodyStart, end: offset }
+    const content = line.replace(/\n$/, "")
+    if (/^```/.test(content)) {
+      inFence = !inFence
+      offset += line.length
+      continue
+    }
+    if (!inFence) {
+      const holdout = /^(#{1,6}) Holdout when\s*$/.exec(content)
+      if (headingStart < 0 && holdout) {
+        headingStart = offset
+        bodyStart = offset + line.length
+        headingLevel = holdout[1]!.length
+      } else if (headingStart >= 0) {
+        const next = /^(#{1,6}) /.exec(content)
+        if (next && next[1]!.length <= headingLevel) {
+          return { headingStart, bodyStart, end: offset }
+        }
+      }
     }
     offset += line.length
   }
   if (headingStart < 0 || bodyStart < 0) return null
   return { headingStart, bodyStart, end: markdown.length }
+}
+
+function splitKeepingNewlines(markdown: string): string[] {
+  if (markdown === "") return []
+  return markdown.split(/(?<=\n)/)
 }
