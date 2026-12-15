@@ -271,6 +271,23 @@ All eight non-secret variables in §4 were created. No Actions secrets.
 | F4 build workflow | Non-secret dispatch inputs; Claude via Worker credentials endpoint | not designed |
 | F4 target app `env` | Per-project registry `env:` — non-secret boot vars only | registry contract exists |
 | F5 / F6 | TBD | not designed |
+| Issue-driven demo harness | `DCF_DEMO_PROVIDER`, `DCF_DEMO_MODEL`, provider API key, `DCF_DEMO_TARGET_REPO`, target write token | Actions secrets on factory repo; see § Demo harness below |
+
+---
+
+## Demo harness (issue → PR on `dcf-demo-target`)
+
+Side demonstrator; not ShopUp claim. Spec: `docs/superpowers/specs/2026-12-15-issue-driven-demo-harness-design.md`.
+
+| Name | Where | How used |
+| --- | --- | --- |
+| `DCF_DEMO_PROVIDER` | Actions env / local | `stub` \| `anthropic` \| `openai` |
+| `DCF_DEMO_MODEL` | Actions env / local | Model id for writer/reviewer |
+| Provider API key | Actions secret | Matches provider (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) |
+| `DCF_DEMO_TARGET_REPO` | Actions env | e.g. `Prismcro/dcf-demo-target` |
+| Target write token | Actions secret | PAT or App installation token that can push/PR on the demo target |
+
+Operator bootstrap: [docs/demo-target.md](demo-target.md).
 
 ---
 
