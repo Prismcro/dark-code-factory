@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # put-worker-secret tests run tofu apply in a staged module (no local .terraform cache on CI)
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.8.8
       - run: npm ci || npm install
       - run: npm test
         env:
