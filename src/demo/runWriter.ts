@@ -3,7 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { parseIssueBody } from "./parseIssue.ts"
 import { applyUnifiedDiff } from "./applyDiff.ts"
-import { complete } from "./provider.ts"
+import { complete, resolveDemoModel } from "./provider.ts"
 import { buildWriterMessages, extractDiffs } from "./writer.ts"
 import { pickTestCommand } from "./cmdAllowlist.ts"
 
@@ -70,7 +70,7 @@ export async function runWriterOnce(opts: {
     const { text } = await complete({
       system,
       messages,
-      model: opts.model ?? process.env.DCF_DEMO_MODEL ?? "stub",
+      model: opts.model ?? resolveDemoModel("writer"),
     })
     const diffs = extractDiffs(text)
     if (diffs.length === 0) {

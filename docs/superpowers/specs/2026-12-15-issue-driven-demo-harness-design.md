@@ -124,6 +124,7 @@ A small module (or script) used by Actions:
 
 - `complete({ system, messages, model }) -> { text, usage }`
 - Provider selected by `DCF_DEMO_PROVIDER` (`anthropic` | `openai` | …) and matching API key secret.
+- Per-role models: `DCF_DEMO_WRITER_MODEL` (writer + rework) and `DCF_DEMO_REVIEWER_MODEL`, falling back to `DCF_DEMO_MODEL` then provider defaults (Anthropic: Haiku writer / Sonnet reviewer).
 - Writer and reviewer may use different model ids; both go through the same interface.
 
 ## Success criteria

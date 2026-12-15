@@ -10,6 +10,14 @@ export type CompleteResult = { text: string; usage?: unknown }
 
 // Unique path so re-running stub smoke against a seeded target does not collide
 // with a leftover src/hello.js from an earlier demo.
+export type DemoModelRole = "writer" | "reviewer"
+
+/** Cheapest current Haiku (writer default when Anthropic and no env override). */
+export const DEFAULT_ANTHROPIC_WRITER_MODEL = "claude-haiku-5-5"
+/** Latest Sonnet mid-tier (reviewer default when Anthropic and no env override). */
+export const DEFAULT_ANTHROPIC_REVIEWER_MODEL = "claude-sonnet-5-5"
+const DEFAULT_OPENAI_MODEL = "gpt-4.1"
+
 const STUB_DIFF = `\`\`\`diff
 diff --git a/src/dcf_stub.js b/src/dcf_stub.js
 new file mode 100644
@@ -22,8 +30,35 @@ new file mode 100644
 
 const STUB_APPROVE = "Looks fine for the demo.\nDECISION: APPROVE\n"
 
+function providerName(): string {
+  return (process.env.DCF_DEMO_PROVIDER ?? "stub").toLowerCase()
+}
+
+/**
+ * Per-role model id: DCF_DEMO_{WRITER|REVIEWER}_MODEL → DCF_DEMO_MODEL → provider default.
+ * Rework uses the writer role.
+ */
+export function resolveDemoModel(role: DemoModelRole): string {
+  const roleVar =
+    role === "writer" ? process.env.DCF_DEMO_WRITER_MODEL : process.env.DCF_DEMO_REVIEWER_MODEL
+  const fromRole = roleVar?.trim()
+  if (fromRole) return fromRole
+  const shared = process.env.DCF_DEMO_MODEL?.trim()
+  if (shared) return shared
+  switch (providerName()) {
+    case "stub":
+      return "stub"
+    case "anthropic":
+      return role === "writer" ? DEFAULT_ANTHROPIC_WRITER_MODEL : DEFAULT_ANTHROPIC_REVIEWER_MODEL
+    case "openai":
+      return DEFAULT_OPENAI_MODEL
+    default:
+      return "stub"
+  }
+}
+
 export async function complete(req: CompleteRequest): Promise<CompleteResult> {
-  const provider = (process.env.DCF_DEMO_PROVIDER ?? "stub").toLowerCase()
+  const provider = providerName()
   switch (provider) {
     case "stub":
       if (/code reviewer/i.test(req.system)) return { text: STUB_APPROVE }
@@ -48,7 +83,7 @@ async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> 
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model: req.model || process.env.DCF_DEMO_MODEL || "claude-sonnet-4-20250514",
+      model: req.model || resolveDemoModel("writer"),
       max_tokens: 8192,
       system: req.system,
       messages: req.messages.map((m) => ({
@@ -81,7 +116,7 @@ async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
       authorization: `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model: req.model || process.env.DCF_DEMO_MODEL || "gpt-4.1",
+      model: req.model || resolveDemoModel("writer"),
       messages: [
         { role: "system", content: req.system },
         ...req.messages.map((m) => ({

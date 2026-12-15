@@ -9,7 +9,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { runWriterOnce } from "../src/demo/runWriter.ts"
-import { complete } from "../src/demo/provider.ts"
+import { complete, resolveDemoModel } from "../src/demo/provider.ts"
 import { buildReviewerMessages, parseReviewDecision } from "../src/demo/reviewer.ts"
 import { buildReworkMessages } from "../src/demo/rework.ts"
 import { runReviewReworkLoop } from "../src/demo/reviewLoop.ts"
@@ -148,6 +148,8 @@ async function main() {
 
   const runId = newRunId()
   const branch = branchName(issueNumber, runId)
+  const writerModel = resolveDemoModel("writer")
+  const reviewerModel = resolveDemoModel("reviewer")
   const actionsUrl =
     process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
       ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
@@ -155,7 +157,9 @@ async function main() {
 
   commentFactoryIssue(
     String(issueNumber),
-    `Demo harness started.\n\nrun_id: \`${runId}\`\nbranch: \`${branch}\`\ntarget: \`${targetRepo}\`\nActions: ${actionsUrl}`,
+    `Demo harness started.\n\nrun_id: \`${runId}\`\nbranch: \`${branch}\`\ntarget: \`${targetRepo}\`\n` +
+      `provider: \`${process.env.DCF_DEMO_PROVIDER ?? "stub"}\`\n` +
+      `writer_model: \`${writerModel}\`\nreviewer_model: \`${reviewerModel}\`\nActions: ${actionsUrl}`,
   )
 
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "dcf-target-"))
@@ -178,6 +182,7 @@ async function main() {
     issueBody,
     worktree: work,
     maxRounds: 3,
+    model: writerModel,
   })
   if (!written.ok) {
     commentFactoryIssue(
@@ -263,7 +268,6 @@ async function main() {
     `PR opened: ${prUrl}\ntarget: \`${targetRepo}\`\nrun_id: \`${runId}\`\nActions: ${actionsUrl}`,
   )
 
-  const model = process.env.DCF_DEMO_MODEL ?? "stub"
   const rTok = reviewToken()
   const authorLogin = prAuthorLogin(prUrl, targetRepo, tTok)
   const reviewWaitMs = Number(process.env.DCF_DEMO_REVIEW_WAIT_MS || 180_000)
@@ -284,7 +288,7 @@ async function main() {
         diff,
         testOutput: lastTestOutput,
       })
-      const { text } = await complete({ system, messages, model })
+      const { text } = await complete({ system, messages, model: reviewerModel })
       const decision = parseReviewDecision(text)
       const event = decision.event === "APPROVE" ? "APPROVE" : "REQUEST_CHANGES"
       if (rTok) {
@@ -358,7 +362,7 @@ async function main() {
         diff,
         reviewBody,
       })
-      const { text } = await complete({ system, messages, model })
+      const { text } = await complete({ system, messages, model: writerModel })
       const diffs = extractDiffs(text)
       if (!diffs.length) return { ok: false, reason: "rework: no diff" }
       for (const d of diffs) {

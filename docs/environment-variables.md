@@ -282,7 +282,9 @@ Side demonstrator; not ShopUp claim. Spec: `docs/superpowers/specs/2026-12-15-is
 | Name | Where | How used |
 | --- | --- | --- |
 | `DCF_DEMO_PROVIDER` | Actions env / local | `stub` \| `anthropic` \| `openai` |
-| `DCF_DEMO_MODEL` | Actions env / local | Model id for writer/reviewer |
+| `DCF_DEMO_WRITER_MODEL` | Actions var / local | Writer + rework model id (Anthropic default `claude-haiku-5-5`) |
+| `DCF_DEMO_REVIEWER_MODEL` | Actions var / local | Reviewer model id (Anthropic default `claude-sonnet-5-5`) |
+| `DCF_DEMO_MODEL` | Actions var / local | Shared fallback when a role var is unset |
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Actions secret | Live provider keys |
 | `DCF_DEMO_TARGET_REPO` | Actions var | e.g. `Prismcro/dcf-demo-target` (never the factory repo) |
 | `DCF_DEMO_TARGET_TOKEN` | Actions secret | Push/PR create on demo target |
