@@ -18,6 +18,10 @@ Single-context: one `GLOSSARY.md` and one `docs/adr/` at the repo root. See `doc
 
 Living inventory of operator `.env`, `TF_VAR_*`, and Cloudflare Worker secrets/bindings (with origin for each): `docs/environment-variables.md`. Update that file whenever a seam adds, renames, or retires a variable.
 
+### Holdout and harness pack
+
+Product holdout acceptance and this-repo harness regression pack: `docs/agents/holdout-and-harness-pack.md`.
+
 <!-- trail:start -->
 ## Trail — repo context graph
 
