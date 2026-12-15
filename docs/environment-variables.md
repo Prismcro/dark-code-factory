@@ -286,7 +286,9 @@ Side demonstrator; not ShopUp claim. Spec: `docs/superpowers/specs/2026-12-15-is
 | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Actions secret | Live provider keys |
 | `DCF_DEMO_TARGET_REPO` | Actions var | e.g. `Prismcro/dcf-demo-target` (never the factory repo) |
 | `DCF_DEMO_TARGET_TOKEN` | Actions secret | Push/PR create on demo target |
-| `DCF_DEMO_REVIEW_TOKEN` | Actions secret | Formal PR reviews (not the PR author) |
+| `DCF_DEMO_REVIEW_TOKEN` | Actions secret (optional) | Formal PR reviews (must not be PR author). If unset, harness waits for foreign APPROVE (target auto-review) |
+| `DCF_DEMO_REVIEW_WAIT_MS` | Actions env (optional) | Max wait for foreign APPROVE (default `180000`) |
+| `DCF_DEMO_REVIEW_POLL_MS` | Actions env (optional) | Poll interval while waiting (default `10000`) |
 
 Operator bootstrap: [docs/demo-target.md](demo-target.md).
 

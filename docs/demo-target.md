@@ -11,7 +11,8 @@ Under the factory GitHub owner (e.g. `Prismcro`):
    - `package.json` with `"test": "node --test"` (or equivalent that exits 0).
    - `src/index.js` exporting a trivial function.
    - `test/index.test.js` that asserts that function.
-3. Install the factory GitHub App on this repo, **or** create a PAT with `contents` + `pull_requests` write and store it as a factory-repo Actions secret (see `docs/environment-variables.md`).
+3. Commit `.github/workflows/dcf-demo-auto-review.yml` so `GITHUB_TOKEN` **APPROVE**s PRs whose head branch starts with `dcf-issue-` (second identity for G6 when you have no separate review PAT/App).
+4. Create a PAT with `contents` + `pull_requests` write on the target and store it as factory-repo secret `DCF_DEMO_TARGET_TOKEN` (see `docs/environment-variables.md`). Optional: also set `DCF_DEMO_REVIEW_TOKEN` to a **different** user/App instead of relying on auto-review.
 
 The harness **does not** create the org repo. If the target is missing, the workflow comments on the Issue and fails.
 
@@ -20,7 +21,7 @@ The harness **does not** create the org repo. If the target is missing, the work
 | Name | Kind |
 | --- | --- |
 | `DCF_DEMO_TARGET_TOKEN` | Secret — PAT/App that can push and open PRs on `dcf-demo-target` (not used for factory Issue comments) |
-| `DCF_DEMO_REVIEW_TOKEN` | Secret — identity that can submit formal PR reviews on the target; **must not** be the same as the PR author used by `DCF_DEMO_TARGET_TOKEN` |
+| `DCF_DEMO_REVIEW_TOKEN` | Secret (optional) — identity that can submit formal PR reviews; **must not** be the PR author. If unset, the harness waits for a foreign APPROVE (target auto-review workflow) |
 | `DCF_DEMO_TARGET_REPO` | Variable — default `Prismcro/dcf-demo-target` (must not be the factory repo) |
 | `DCF_DEMO_PROVIDER` | Variable — `stub` \| `anthropic` \| `openai` |
 | `DCF_DEMO_MODEL` | Variable — model id when not stub |
@@ -32,4 +33,4 @@ Factory Issue comments use the workflow `GITHUB_TOKEN` (`FACTORY_TOKEN`).
 
 1. Open an Issue on `dark-code-factory` with plain-words, **Done when**, and Allowed paths (start as `needs-triage`).
 2. Label `ready-for-agent`.
-3. Expect Issue comments (started, PR URL), a PR on `dcf-demo-target`, **at least one formal review**, rework comments if `REQUEST_CHANGES`, then “ready for your merge” or budget-exhausted handoff.
+3. Expect Issue comments (started, PR URL), a PR on `dcf-demo-target`, **at least one formal review** (auto-review bot or `DCF_DEMO_REVIEW_TOKEN`), rework comments if `REQUEST_CHANGES`, then “ready for your merge” or budget-exhausted handoff.

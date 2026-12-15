@@ -36,7 +36,8 @@ function targetToken(): string {
 }
 
 function reviewToken(): string {
-  return process.env.DCF_DEMO_REVIEW_TOKEN || targetToken()
+  // Only an explicit second identity — never fall back to TARGET (self-approve fails G6).
+  return process.env.DCF_DEMO_REVIEW_TOKEN || ""
 }
 
 function commentFactoryIssue(issue: string, body: string) {
@@ -49,6 +50,51 @@ function commentFactoryIssue(issue: string, body: string) {
 
 function matchesIssueMarker(body: string, issueNumber: number): boolean {
   return new RegExp(`(?:^|\\n)dcf-issue:\\s*${issueNumber}\\s*(?:\\n|$)`).test(body)
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function prAuthorLogin(prUrl: string, targetRepo: string, tok: string): string {
+  return gh(
+    ["pr", "view", prUrl, "--repo", targetRepo, "--json", "author", "--jq", ".author.login"],
+    tok,
+  )
+}
+
+function hasForeignApprove(
+  prUrl: string,
+  targetRepo: string,
+  authorLogin: string,
+  tok: string,
+): boolean {
+  const raw = gh(["pr", "view", prUrl, "--repo", targetRepo, "--json", "reviews"], tok)
+  const data = JSON.parse(raw) as {
+    reviews: Array<{ state: string; author?: { login?: string } }>
+  }
+  return (data.reviews ?? []).some(
+    (r) => r.state === "APPROVED" && r.author?.login && r.author.login !== authorLogin,
+  )
+}
+
+/** Wait for an APPROVE from someone other than the PR author (e.g. target auto-review workflow). */
+async function waitForForeignApprove(opts: {
+  prUrl: string
+  targetRepo: string
+  authorLogin: string
+  tok: string
+  timeoutMs: number
+  pollMs: number
+}): Promise<boolean> {
+  const deadline = Date.now() + opts.timeoutMs
+  while (Date.now() < deadline) {
+    if (hasForeignApprove(opts.prUrl, opts.targetRepo, opts.authorLogin, opts.tok)) {
+      return true
+    }
+    await sleep(opts.pollMs)
+  }
+  return hasForeignApprove(opts.prUrl, opts.targetRepo, opts.authorLogin, opts.tok)
 }
 
 async function main() {
@@ -201,6 +247,9 @@ async function main() {
 
   const model = process.env.DCF_DEMO_MODEL ?? "stub"
   const rTok = reviewToken()
+  const authorLogin = prAuthorLogin(prUrl, targetRepo, tTok)
+  const reviewWaitMs = Number(process.env.DCF_DEMO_REVIEW_WAIT_MS || 180_000)
+  const reviewPollMs = Number(process.env.DCF_DEMO_REVIEW_POLL_MS || 10_000)
   let lastTestOutput = "writer stage passed"
   let reworkRound = 0
   let formalReviewOk = false
@@ -220,28 +269,51 @@ async function main() {
       const { text } = await complete({ system, messages, model })
       const decision = parseReviewDecision(text)
       const event = decision.event === "APPROVE" ? "APPROVE" : "REQUEST_CHANGES"
-      try {
-        gh(
-          [
-            "pr",
-            "review",
-            prUrl,
-            "--repo",
-            targetRepo,
-            event === "APPROVE" ? "--approve" : "--request-changes",
-            "--body",
-            decision.body.slice(0, 60000),
-          ],
-          rTok,
-        )
-        formalReviewOk = true
-      } catch (e) {
-        formalReviewOk = false
+      if (rTok) {
+        try {
+          gh(
+            [
+              "pr",
+              "review",
+              prUrl,
+              "--repo",
+              targetRepo,
+              event === "APPROVE" ? "--approve" : "--request-changes",
+              "--body",
+              decision.body.slice(0, 60000),
+            ],
+            rTok,
+          )
+          formalReviewOk = true
+        } catch (e) {
+          formalReviewOk = false
+          commentFactoryIssue(
+            String(issueNumber),
+            `Formal PR review could not be submitted (${e instanceof Error ? e.message : String(e)}). ` +
+              `Use a DCF_DEMO_REVIEW_TOKEN that is not the PR author, or rely on target auto-review. Decision was ${event}.`,
+          )
+        }
+      }
+      if (!formalReviewOk && event === "APPROVE") {
         commentFactoryIssue(
           String(issueNumber),
-          `Formal PR review could not be submitted (${e instanceof Error ? e.message : String(e)}). ` +
-            `Set DCF_DEMO_REVIEW_TOKEN to a user/App that is not the PR author. Decision was ${event}.`,
+          `Waiting up to ${Math.round(reviewWaitMs / 1000)}s for a foreign APPROVE on ${prUrl} ` +
+            `(PR author \`${authorLogin}\`; target auto-review workflow or DCF_DEMO_REVIEW_TOKEN).`,
         )
+        formalReviewOk = await waitForForeignApprove({
+          prUrl,
+          targetRepo,
+          authorLogin,
+          tok: tTok,
+          timeoutMs: reviewWaitMs,
+          pollMs: reviewPollMs,
+        })
+        if (!formalReviewOk) {
+          commentFactoryIssue(
+            String(issueNumber),
+            `No foreign APPROVE appeared in time (G6). Install target auto-review or set DCF_DEMO_REVIEW_TOKEN.`,
+          )
+        }
       }
       commentFactoryIssue(
         String(issueNumber),

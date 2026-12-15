@@ -4,11 +4,11 @@
 
 ### Issue tracker
 
-Issues and tickets live on the ShopUp task manager, board `dark-code-factory` (id 103). Dependencies are recorded as a `Blocked by:` line in each ticket description. See `docs/agents/issue-tracker.md`.
+Dual surface (narrow trial): **GitHub Issues** are the agent pickup queue for work on this factory repository; **ShopUp** board `dark-code-factory` (id 103) remains the product backlog / intake shape. See `docs/agents/issue-tracker.md` and `docs/superpowers/specs/2026-12-15-github-issues-narrow-trial-design.md`.
 
 ### Triage labels
 
-Five triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as the first line of the ticket description. See `docs/agents/triage-labels.md`.
+Five triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). Real labels on GitHub Issues; `Triage:` description line on ShopUp. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
