@@ -12,11 +12,11 @@ Issues and tickets for this repo live on the ShopUp task manager, board `dark-co
 - **Description**: open with the plain-words block (`<h3>In plain words</h3>`, then Problem / Solution / Done when), then a rule, then the technical detail.
 - **Triage label**: ShopUp has no labels. Record the triage role in the description's first line, using the strings in [triage-labels.md](triage-labels.md).
 
-## When a skill says "publish to the issue tracker"
+## Publishing tickets
 
 Create one ShopUp ticket per item, in dependency order (blockers first), each with its `Blocked by:` line. Print the task URL in the reply.
 
-## When a skill says "fetch the relevant ticket"
+## Fetching a ticket
 
 Read the ticket with `find_tasks_by_name` (or open its URL) and use its description and comments.
 
