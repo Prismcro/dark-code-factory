@@ -45,7 +45,8 @@ export function resolveDemoModel(role: DemoModelRole): string {
   if (fromRole) return fromRole
   const shared = process.env.DCF_DEMO_MODEL?.trim()
   if (shared) return shared
-  switch (providerName()) {
+  const provider = providerName()
+  switch (provider) {
     case "stub":
       return "stub"
     case "anthropic":
@@ -53,8 +54,14 @@ export function resolveDemoModel(role: DemoModelRole): string {
     case "openai":
       return DEFAULT_OPENAI_MODEL
     default:
-      return "stub"
+      throw new Error(`unknown DCF_DEMO_PROVIDER: ${provider}`)
   }
+}
+
+function requireModel(model: string): string {
+  const id = model?.trim()
+  if (!id) throw new Error("complete() requires an explicit model id (pass resolveDemoModel(role))")
+  return id
 }
 
 export async function complete(req: CompleteRequest): Promise<CompleteResult> {
@@ -83,7 +90,7 @@ async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> 
       "anthropic-version": "2023-06-01",
     },
     body: JSON.stringify({
-      model: req.model || resolveDemoModel("writer"),
+      model: requireModel(req.model),
       max_tokens: 8192,
       system: req.system,
       messages: req.messages.map((m) => ({
@@ -116,7 +123,7 @@ async function completeOpenAI(req: CompleteRequest): Promise<CompleteResult> {
       authorization: `Bearer ${key}`,
     },
     body: JSON.stringify({
-      model: req.model || resolveDemoModel("writer"),
+      model: requireModel(req.model),
       messages: [
         { role: "system", content: req.system },
         ...req.messages.map((m) => ({

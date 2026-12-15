@@ -271,7 +271,7 @@ All eight non-secret variables in §4 were created. No Actions secrets.
 | F4 build workflow | Non-secret dispatch inputs; Claude via Worker credentials endpoint | not designed |
 | F4 target app `env` | Per-project registry `env:` — non-secret boot vars only | registry contract exists |
 | F5 / F6 | TBD | not designed |
-| Issue-driven demo harness | `DCF_DEMO_PROVIDER`, `DCF_DEMO_MODEL`, provider API key, `DCF_DEMO_TARGET_REPO`, target write token | Actions secrets on factory repo; see § Demo harness below |
+| Issue-driven demo harness | `DCF_DEMO_PROVIDER`, `DCF_DEMO_WRITER_MODEL`, `DCF_DEMO_REVIEWER_MODEL`, `DCF_DEMO_MODEL`, provider API key, `DCF_DEMO_TARGET_REPO`, target write token | Wired on factory Actions; see § Demo harness below |
 
 ---
 
