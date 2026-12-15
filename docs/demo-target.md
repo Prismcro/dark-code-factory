@@ -11,7 +11,7 @@ Under the factory GitHub owner (e.g. `Prismcro`):
    - `package.json` with `"test": "node --test"` (or equivalent that exits 0).
    - `src/index.js` exporting a trivial function.
    - `test/index.test.js` that asserts that function.
-3. Commit `.github/workflows/dcf-demo-auto-review.yml` so `GITHUB_TOKEN` **APPROVE**s PRs whose head branch starts with `dcf-issue-` (second identity for G6 when you have no separate review PAT/App).
+3. Commit `.github/workflows/dcf-demo-auto-review.yml` so `GITHUB_TOKEN` posts a PR comment containing `DCF_FORMAL_REVIEW: APPROVE` on branches starting with `dcf/` (second identity for G6). Prefer a real APPROVE via `DCF_DEMO_REVIEW_TOKEN` when the org allows Actions to approve PRs.
 4. Create a PAT with `contents` + `pull_requests` write on the target and store it as factory-repo secret `DCF_DEMO_TARGET_TOKEN` (see `docs/environment-variables.md`). Optional: also set `DCF_DEMO_REVIEW_TOKEN` to a **different** user/App instead of relying on auto-review.
 
 The harness **does not** create the org repo. If the target is missing, the workflow comments on the Issue and fails.

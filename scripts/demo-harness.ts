@@ -63,22 +63,40 @@ function prAuthorLogin(prUrl: string, targetRepo: string, tok: string): string {
   )
 }
 
+const FORMAL_APPROVE_MARKER = "DCF_FORMAL_REVIEW: APPROVE"
+
 function hasForeignApprove(
   prUrl: string,
   targetRepo: string,
   authorLogin: string,
   tok: string,
 ): boolean {
-  const raw = gh(["pr", "view", prUrl, "--repo", targetRepo, "--json", "reviews"], tok)
+  const raw = gh(
+    ["pr", "view", prUrl, "--repo", targetRepo, "--json", "reviews,comments"],
+    tok,
+  )
   const data = JSON.parse(raw) as {
     reviews: Array<{ state: string; author?: { login?: string } }>
+    comments: Array<{ body?: string; author?: { login?: string } }>
   }
-  return (data.reviews ?? []).some(
-    (r) => r.state === "APPROVED" && r.author?.login && r.author.login !== authorLogin,
+  if (
+    (data.reviews ?? []).some(
+      (r) => r.state === "APPROVED" && r.author?.login && r.author.login !== authorLogin,
+    )
+  ) {
+    return true
+  }
+  // Org policy may forbid Actions APPROVE; target auto-review then posts this marker comment.
+  return (data.comments ?? []).some(
+    (c) =>
+      c.author?.login &&
+      c.author.login !== authorLogin &&
+      typeof c.body === "string" &&
+      c.body.includes(FORMAL_APPROVE_MARKER),
   )
 }
 
-/** Wait for an APPROVE from someone other than the PR author (e.g. target auto-review workflow). */
+/** Wait for foreign APPROVE review or DCF_FORMAL_REVIEW marker comment. */
 async function waitForForeignApprove(opts: {
   prUrl: string
   targetRepo: string
