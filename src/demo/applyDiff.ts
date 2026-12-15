@@ -10,6 +10,7 @@ export type ApplyResult =
 /** Minimal glob: `**` and `*` segments; also exact file match. */
 export function pathAllowed(file: string, patterns: string[]): boolean {
   const norm = file.replace(/\\/g, "/").replace(/^\.\//, "")
+  if (norm.split("/").includes("..") || path.isAbsolute(norm)) return false
   return patterns.some((p) => matchGlob(norm, p.replace(/\\/g, "/")))
 }
 

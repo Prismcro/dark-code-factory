@@ -18,6 +18,7 @@ export function extractDiffs(modelText: string): string[] {
 export function buildWriterMessages(
   issue: ParsedIssue,
   treeListing: string,
+  issueBody?: string,
 ): { system: string; messages: ChatMessage[] } {
   const system =
     "You are a code writer. Reply with one or more unified diffs in fenced ```diff blocks. " +
@@ -26,6 +27,7 @@ export function buildWriterMessages(
     {
       role: "user",
       content: [
+        issueBody ? `Issue body:\n${issueBody}` : "",
         `Done when: ${issue.doneWhen}`,
         `Allowed paths: ${issue.allowedPaths.join(", ")}`,
         issue.cmds.length ? `Commands: ${issue.cmds.join("; ")}` : "",

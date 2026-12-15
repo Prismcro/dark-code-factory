@@ -30,6 +30,19 @@ new file mode 100644
   assert.equal(r.ok, false)
 })
 
+test("test_apply_rejects_dotdot_paths", () => {
+  const root = tempGit()
+  const diff = `diff --git a/src/../secrets b/src/../secrets
+new file mode 100644
+--- /dev/null
++++ b/src/../secrets
+@@ -0,0 +1 @@
++x
+`
+  const r = applyUnifiedDiff(root, diff, ["src/**"])
+  assert.equal(r.ok, false)
+})
+
 test("test_apply_writes_file_inside_allowed", () => {
   const root = tempGit()
   const diff = `diff --git a/src/hello.js b/src/hello.js

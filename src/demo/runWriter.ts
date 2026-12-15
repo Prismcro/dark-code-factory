@@ -5,6 +5,7 @@ import { parseIssueBody } from "./parseIssue.ts"
 import { applyUnifiedDiff } from "./applyDiff.ts"
 import { complete } from "./provider.ts"
 import { buildWriterMessages, extractDiffs } from "./writer.ts"
+import { pickTestCommand } from "./cmdAllowlist.ts"
 
 export type RunWriterResult =
   | { ok: true; files: string[] }
@@ -27,12 +28,19 @@ function listTree(root: string): string {
 }
 
 function runTests(worktree: string, cmds: string[]): { ok: boolean; output: string } {
-  const command = cmds[0] ?? "npm test"
+  const command = pickTestCommand(cmds)
+  const cleanEnv = {
+    PATH: process.env.PATH ?? "",
+    HOME: process.env.HOME ?? "",
+    TMPDIR: process.env.TMPDIR ?? "/tmp",
+    NODE_ENV: "test",
+  }
   try {
     const output = execFileSync("bash", ["-lc", command], {
       cwd: worktree,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
+      env: cleanEnv,
     })
     return { ok: true, output }
   } catch (e) {
@@ -54,7 +62,11 @@ export async function runWriterOnce(opts: {
   if (!parsed.ok) return { ok: false, reason: parsed.reason }
   const allFiles: string[] = []
   for (let round = 0; round < opts.maxRounds; round++) {
-    const { system, messages } = buildWriterMessages(parsed, listTree(opts.worktree))
+    const { system, messages } = buildWriterMessages(
+      parsed,
+      listTree(opts.worktree),
+      opts.issueBody,
+    )
     const { text } = await complete({
       system,
       messages,

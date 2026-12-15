@@ -283,9 +283,10 @@ Side demonstrator; not ShopUp claim. Spec: `docs/superpowers/specs/2026-12-15-is
 | --- | --- | --- |
 | `DCF_DEMO_PROVIDER` | Actions env / local | `stub` \| `anthropic` \| `openai` |
 | `DCF_DEMO_MODEL` | Actions env / local | Model id for writer/reviewer |
-| Provider API key | Actions secret | Matches provider (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) |
-| `DCF_DEMO_TARGET_REPO` | Actions env | e.g. `Prismcro/dcf-demo-target` |
-| Target write token | Actions secret | PAT or App installation token that can push/PR on the demo target |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Actions secret | Live provider keys |
+| `DCF_DEMO_TARGET_REPO` | Actions var | e.g. `Prismcro/dcf-demo-target` (never the factory repo) |
+| `DCF_DEMO_TARGET_TOKEN` | Actions secret | Push/PR create on demo target |
+| `DCF_DEMO_REVIEW_TOKEN` | Actions secret | Formal PR reviews (not the PR author) |
 
 Operator bootstrap: [docs/demo-target.md](demo-target.md).
 

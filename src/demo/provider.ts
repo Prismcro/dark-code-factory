@@ -18,10 +18,13 @@ new file mode 100644
 \`\`\`
 `
 
+const STUB_APPROVE = "Looks fine for the demo.\nDECISION: APPROVE\n"
+
 export async function complete(req: CompleteRequest): Promise<CompleteResult> {
   const provider = (process.env.DCF_DEMO_PROVIDER ?? "stub").toLowerCase()
   switch (provider) {
     case "stub":
+      if (/code reviewer/i.test(req.system)) return { text: STUB_APPROVE }
       return { text: STUB_DIFF }
     case "anthropic":
       return completeAnthropic(req)

@@ -1,7 +1,8 @@
 /**
  * Actions entry for the issue-driven demo harness.
- * Env: ISSUE_NUMBER, ISSUE_BODY, ISSUE_URL, DCF_DEMO_TARGET_REPO, GITHUB_TOKEN (or GH_TOKEN),
- * DCF_DEMO_PROVIDER, DCF_DEMO_MODEL, TARGET_TOKEN (optional; falls back to GITHUB_TOKEN).
+ * FACTORY_TOKEN (GITHUB_TOKEN): Issue comments on the factory repo.
+ * TARGET_TOKEN: clone/push/PR create on dcf-demo-target.
+ * DCF_DEMO_REVIEW_TOKEN: formal PR reviews (must not be the PR author identity).
  */
 import { execFileSync } from "node:child_process"
 import fs from "node:fs"
@@ -16,23 +17,38 @@ import { extractDiffs } from "../src/demo/writer.ts"
 import { applyUnifiedDiff } from "../src/demo/applyDiff.ts"
 import { parseIssueBody } from "../src/demo/parseIssue.ts"
 import { branchName, newRunId } from "../src/demo/runId.ts"
+import { pickTestCommand } from "../src/demo/cmdAllowlist.ts"
 
-function gh(
-  args: string[],
-  opts: { token?: string; cwd?: string } = {},
-): string {
-  const token = opts.token ?? process.env.TARGET_TOKEN ?? process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
+function gh(args: string[], token: string, cwd?: string): string {
   return execFileSync("gh", args, {
     encoding: "utf8",
-    cwd: opts.cwd,
+    cwd,
     env: { ...process.env, GH_TOKEN: token, GITHUB_TOKEN: token },
   }).trim()
+}
+
+function factoryToken(): string {
+  return process.env.FACTORY_TOKEN || process.env.GITHUB_TOKEN || ""
+}
+
+function targetToken(): string {
+  return process.env.TARGET_TOKEN || process.env.DCF_DEMO_TARGET_TOKEN || ""
+}
+
+function reviewToken(): string {
+  return process.env.DCF_DEMO_REVIEW_TOKEN || targetToken()
 }
 
 function commentFactoryIssue(issue: string, body: string) {
   const factory = process.env.GITHUB_REPOSITORY
   if (!factory) throw new Error("GITHUB_REPOSITORY required")
-  gh(["issue", "comment", issue, "--repo", factory, "--body", body])
+  const tok = factoryToken()
+  if (!tok) throw new Error("FACTORY_TOKEN/GITHUB_TOKEN required for Issue comments")
+  gh(["issue", "comment", issue, "--repo", factory, "--body", body], tok)
+}
+
+function matchesIssueMarker(body: string, issueNumber: number): boolean {
+  return new RegExp(`(?:^|\\n)dcf-issue:\\s*${issueNumber}\\s*(?:\\n|$)`).test(body)
 }
 
 async function main() {
@@ -43,6 +59,13 @@ async function main() {
   if (!issueNumber || !targetRepo || !factory) {
     throw new Error("ISSUE_NUMBER, DCF_DEMO_TARGET_REPO, GITHUB_REPOSITORY required")
   }
+  if (targetRepo === factory) {
+    commentFactoryIssue(
+      String(issueNumber),
+      "Demo harness refused: target repo must not be the factory repository.",
+    )
+    process.exit(1)
+  }
 
   const parsed = parseIssueBody(issueBody)
   if (!parsed.ok) {
@@ -50,11 +73,21 @@ async function main() {
     process.exit(1)
   }
 
+  const tTok = targetToken()
+  if (!tTok) {
+    commentFactoryIssue(
+      String(issueNumber),
+      "Demo harness: missing DCF_DEMO_TARGET_TOKEN (write access to demo target).",
+    )
+    process.exit(1)
+  }
+
   const runId = newRunId()
   const branch = branchName(issueNumber, runId)
-  const actionsUrl = process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
-    ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
-    : "(actions url unavailable)"
+  const actionsUrl =
+    process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
+      ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+      : "(actions url unavailable)"
 
   commentFactoryIssue(
     String(issueNumber),
@@ -62,12 +95,19 @@ async function main() {
   )
 
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "dcf-target-"))
-  const token = process.env.TARGET_TOKEN ?? process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN
-  execFileSync(
-    "git",
-    ["clone", `https://x-access-token:${token}@github.com/${targetRepo}.git`, work],
-    { stdio: "pipe" },
-  )
+  try {
+    execFileSync(
+      "git",
+      ["clone", `https://x-access-token:${tTok}@github.com/${targetRepo}.git`, work],
+      { stdio: "pipe" },
+    )
+  } catch (e) {
+    commentFactoryIssue(
+      String(issueNumber),
+      `Demo harness: could not clone target \`${targetRepo}\` (create it and install the token).\n${e instanceof Error ? e.message : String(e)}\nActions: ${actionsUrl}`,
+    )
+    process.exit(1)
+  }
   execFileSync("git", ["checkout", "-b", branch], { cwd: work })
 
   const written = await runWriterOnce({
@@ -76,81 +116,106 @@ async function main() {
     maxRounds: 3,
   })
   if (!written.ok) {
-    commentFactoryIssue(String(issueNumber), `Demo harness writer failed: ${written.reason}\nActions: ${actionsUrl}`)
+    commentFactoryIssue(
+      String(issueNumber),
+      `Demo harness writer failed: ${written.reason}\nActions: ${actionsUrl}`,
+    )
     process.exit(1)
   }
 
   execFileSync("git", ["add", "-A"], { cwd: work })
-  execFileSync("git", ["-c", "user.email=dcf-demo@users.noreply.github.com", "-c", "user.name=dcf-demo", "commit", "-m", `dcf demo ${runId} for factory issue #${issueNumber}`], {
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.email=dcf-demo@users.noreply.github.com",
+      "-c",
+      "user.name=dcf-demo",
+      "commit",
+      "-m",
+      `dcf demo ${runId} for factory issue #${issueNumber}`,
+    ],
+    { cwd: work },
+  )
+  execFileSync("git", ["push", "-u", "origin", branch], {
     cwd: work,
+    env: { ...process.env, GIT_ASKPASS: "echo", GIT_TERMINAL_PROMPT: "0" },
   })
-  execFileSync("git", ["push", "-u", "origin", branch], { cwd: work })
 
-  // Close prior open PRs tagged for this issue
   try {
-    const list = gh([
-      "pr",
-      "list",
-      "--repo",
-      targetRepo,
-      "--state",
-      "open",
-      "--json",
-      "number,body",
-    ])
+    const list = gh(
+      ["pr", "list", "--repo", targetRepo, "--state", "open", "--json", "number,body"],
+      tTok,
+    )
     const prs = JSON.parse(list) as { number: number; body: string }[]
     for (const pr of prs) {
-      if (pr.body?.includes(`dcf-issue: ${issueNumber}`)) {
-        gh([
-          "pr",
-          "close",
-          String(pr.number),
-          "--repo",
-          targetRepo,
-          "--comment",
-          `Superseded by demo run \`${runId}\`.`,
-        ])
+      if (matchesIssueMarker(pr.body ?? "", issueNumber)) {
+        gh(
+          [
+            "pr",
+            "close",
+            String(pr.number),
+            "--repo",
+            targetRepo,
+            "--comment",
+            `Superseded by demo run \`${runId}\`.`,
+          ],
+          tTok,
+        )
       }
     }
-  } catch {
-    /* ignore list failures */
+  } catch (e) {
+    commentFactoryIssue(
+      String(issueNumber),
+      `Warning: could not list/close prior PRs: ${e instanceof Error ? e.message : String(e)}`,
+    )
   }
 
-  const prUrl = gh([
-    "pr",
-    "create",
-    "--repo",
-    targetRepo,
-    "--head",
-    branch,
-    "--title",
-    `dcf demo: factory #${issueNumber}`,
-    "--body",
+  const prUrl = gh(
     [
-      `Automated demo harness PR.`,
-      ``,
-      `Factory issue: ${process.env.ISSUE_URL ?? `#${issueNumber}`}`,
-      `run_id: ${runId}`,
-      `dcf-issue: ${issueNumber}`,
-      `Actions: ${actionsUrl}`,
-    ].join("\n"),
-  ])
+      "pr",
+      "create",
+      "--repo",
+      targetRepo,
+      "--head",
+      branch,
+      "--title",
+      `dcf demo: factory #${issueNumber}`,
+      "--body",
+      [
+        `Automated demo harness PR.`,
+        ``,
+        `Factory issue: ${process.env.ISSUE_URL ?? `#${issueNumber}`}`,
+        `run_id: ${runId}`,
+        `dcf-issue: ${issueNumber}`,
+        `Actions: ${actionsUrl}`,
+      ].join("\n"),
+    ],
+    tTok,
+  )
 
-  commentFactoryIssue(String(issueNumber), `PR opened: ${prUrl}\nrun_id: \`${runId}\``)
+  commentFactoryIssue(
+    String(issueNumber),
+    `PR opened: ${prUrl}\ntarget: \`${targetRepo}\`\nrun_id: \`${runId}\`\nActions: ${actionsUrl}`,
+  )
 
   const model = process.env.DCF_DEMO_MODEL ?? "stub"
+  const rTok = reviewToken()
+  let lastTestOutput = "writer stage passed"
+  let reworkRound = 0
+  let formalReviewOk = false
 
   const loop = await runReviewReworkLoop({
     maxReworkRounds: 2,
     review: async () => {
-      const diff = execFileSync("git", ["diff", "origin/HEAD...HEAD"], {
+      const diff = execFileSync("git", ["diff", `origin/HEAD...HEAD`], {
         cwd: work,
         encoding: "utf8",
       })
       const { system, messages } = buildReviewerMessages({
         issueBody,
         diff,
-        testOutput: "see writer stage",
+        testOutput: lastTestOutput,
       })
       const { text } = await complete({ system, messages, model })
       const decision = parseReviewDecision(text)
@@ -167,22 +232,34 @@ async function main() {
             "--body",
             decision.body.slice(0, 60000),
           ],
-          { token },
+          rTok,
         )
+        formalReviewOk = true
       } catch (e) {
+        formalReviewOk = false
         commentFactoryIssue(
           String(issueNumber),
-          `Review API note: ${e instanceof Error ? e.message : String(e)}\nDecision was ${event}.`,
+          `Formal PR review could not be submitted (${e instanceof Error ? e.message : String(e)}). ` +
+            `Set DCF_DEMO_REVIEW_TOKEN to a user/App that is not the PR author. Decision was ${event}.`,
         )
       }
       commentFactoryIssue(
         String(issueNumber),
-        `Review: **${event}** (run \`${runId}\`)\n\n${decision.body.slice(0, 4000)}`,
+        `Review: **${event}** (run \`${runId}\`)\n\n${decision.body.slice(0, 4000)}\nActions: ${actionsUrl}`,
       )
+      try {
+        gh(
+          ["pr", "comment", prUrl, "--repo", targetRepo, "--body", `Harness review: **${event}**\n\n${decision.body.slice(0, 4000)}`],
+          tTok,
+        )
+      } catch {
+        /* optional */
+      }
       return decision
     },
     rework: async (reviewBody) => {
-      const diff = execFileSync("git", ["diff", "origin/HEAD...HEAD"], {
+      reworkRound++
+      const diff = execFileSync("git", ["diff", `origin/HEAD...HEAD`], {
         cwd: work,
         encoding: "utf8",
       })
@@ -198,23 +275,56 @@ async function main() {
         const applied = applyUnifiedDiff(work, d, parsed.allowedPaths)
         if (!applied.ok) return applied
       }
-      const testCmd = parsed.cmds[0] ?? "npm test"
+      const testCmd = pickTestCommand(parsed.cmds)
       try {
-        execFileSync("bash", ["-lc", testCmd], { cwd: work, stdio: "pipe" })
-      } catch {
+        lastTestOutput = execFileSync("bash", ["-lc", testCmd], {
+          cwd: work,
+          encoding: "utf8",
+          env: {
+            PATH: process.env.PATH ?? "",
+            HOME: process.env.HOME ?? "",
+            TMPDIR: process.env.TMPDIR ?? "/tmp",
+            NODE_ENV: "test",
+          },
+        })
+      } catch (e) {
+        const err = e as { stdout?: string; stderr?: string }
+        lastTestOutput = `${err.stdout ?? ""}${err.stderr ?? ""}`
         return { ok: false, reason: "rework tests failed" }
       }
       execFileSync("git", ["add", "-A"], { cwd: work })
       execFileSync(
         "git",
-        ["-c", "user.email=dcf-demo@users.noreply.github.com", "-c", "user.name=dcf-demo", "commit", "-m", `dcf rework ${runId}`],
+        [
+          "-c",
+          "user.email=dcf-demo@users.noreply.github.com",
+          "-c",
+          "user.name=dcf-demo",
+          "commit",
+          "-m",
+          `dcf rework ${reworkRound} ${runId}`,
+        ],
         { cwd: work },
       )
       execFileSync("git", ["push"], { cwd: work })
-      commentFactoryIssue(String(issueNumber), `Rework pushed on \`${branch}\` (run \`${runId}\`).\nPR: ${prUrl}`)
+      const note = `Rework round ${reworkRound} pushed on \`${branch}\` (run \`${runId}\`).\nPR: ${prUrl}\nActions: ${actionsUrl}`
+      commentFactoryIssue(String(issueNumber), note)
+      try {
+        gh(["pr", "comment", prUrl, "--repo", targetRepo, "--body", note], tTok)
+      } catch {
+        /* optional */
+      }
       return { ok: true }
     },
   })
+
+  if (!formalReviewOk) {
+    commentFactoryIssue(
+      String(issueNumber),
+      `Demo harness stopped: no formal PR review was recorded (G6). PR: ${prUrl}\nActions: ${actionsUrl}`,
+    )
+    process.exit(1)
+  }
 
   if (loop.status === "approved") {
     commentFactoryIssue(
@@ -230,11 +340,24 @@ async function main() {
     )
     return
   }
-  commentFactoryIssue(String(issueNumber), `Demo harness failed during review/rework.\nPR: ${prUrl}`)
+  commentFactoryIssue(
+    String(issueNumber),
+    `Demo harness failed during review/rework.\nPR: ${prUrl}\nActions: ${actionsUrl}`,
+  )
   process.exit(1)
 }
 
 main().catch((e) => {
   console.error(e)
+  try {
+    if (process.env.ISSUE_NUMBER && process.env.GITHUB_REPOSITORY) {
+      commentFactoryIssue(
+        String(process.env.ISSUE_NUMBER),
+        `Demo harness crashed: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+  } catch {
+    /* ignore */
+  }
   process.exit(1)
 })

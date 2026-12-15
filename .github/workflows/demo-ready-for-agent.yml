@@ -30,8 +30,10 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
+          FACTORY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_TOKEN: ${{ secrets.DCF_DEMO_TARGET_TOKEN }}
+          DCF_DEMO_REVIEW_TOKEN: ${{ secrets.DCF_DEMO_REVIEW_TOKEN }}
           DCF_DEMO_TARGET_REPO: ${{ vars.DCF_DEMO_TARGET_REPO || 'Prismcro/dcf-demo-target' }}
           DCF_DEMO_PROVIDER: ${{ vars.DCF_DEMO_PROVIDER || 'stub' }}
           DCF_DEMO_MODEL: ${{ vars.DCF_DEMO_MODEL || 'stub' }}
