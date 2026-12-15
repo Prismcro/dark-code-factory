@@ -16,6 +16,11 @@
       {
         "command": "node \"/Users/froy001/data/projects/dark-code-factory/.cursor/hooks/trail-hooks.cjs\" cursor-session-end || exit 0"
       }
+    ],
+    "sessionStart": [
+      {
+        "command": "node \"/Users/froy001/data/projects/dark-code-factory/.cursor/hooks/trail-hooks.cjs\" cursor-session-start || exit 0"
+      }
     ]
   }
 }
