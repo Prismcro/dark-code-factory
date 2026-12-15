@@ -25,9 +25,13 @@ Tracker: ShopUp board [dark-code-factory](https://tasks.shopup.vip/boards/103) â
 
 Operator env (via direnv / `.env`, not committed): Cloudflare + Supabase tokens, `TF_VAR_*` for region, account, org, owner, factory repo, and optional secret rotations.
 
+**Living inventory (origins + Worker bindings):** [docs/environment-variables.md](docs/environment-variables.md) â€” update that file when seams add or rename vars.
+
 ```bash
+cp .env.example .env   # placeholders + defaults; fill real tokens
+direnv allow
 cd infra
-tofu apply   # idempotent; empty secret TF_VARs leave live secrets alone
+tofu apply             # idempotent; empty secret TF_VARs leave live secrets alone
 ```
 
 App create/install needs one browser confirmation when memory has no App id / install yet.
