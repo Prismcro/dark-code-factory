@@ -193,13 +193,19 @@ function stageRootModule(): { root: string; moduleDir: string } {
     symlinkSync(providers, join(moduleDir, ".terraform/providers"))
     return { root, moduleDir }
   }
+  const tofu = spawnSync("tofu", ["version"], { encoding: "utf8" })
+  if (tofu.error || tofu.status !== 0) {
+    throw new Error(
+      `tofu required for staged apply tests (install OpenTofu or keep infra/.terraform/providers cached): ${tofu.stderr || tofu.error}`,
+    )
+  }
   const init = spawnSync(
     "tofu",
     ["-chdir=" + moduleDir, "init", "-backend=false", "-input=false", "-no-color"],
     { cwd: repoRoot, env: process.env, encoding: "utf8" },
   )
   if (init.status !== 0) {
-    throw new Error(`${init.stdout ?? ""}\n${init.stderr ?? ""}`)
+    throw new Error(`tofu init failed:\n${init.stdout ?? ""}\n${init.stderr ?? ""}`)
   }
   return { root, moduleDir }
 }

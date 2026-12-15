@@ -9,6 +9,7 @@ import {
   widgetEvidence,
   widgetPath,
   widgetYaml,
+  widgetYamlWithHoldout,
   widgetYamlWithSwitch,
 } from "./fixture.ts"
 
@@ -30,6 +31,7 @@ test("a project file and the spec and architecture filenames are accepted", () =
         env: {},
         services: [],
         checks: [],
+        holdout_checks: [],
       },
     },
   })
@@ -40,11 +42,59 @@ test("a project file and the spec and architecture filenames are accepted", () =
   assert.equal(switched.project.mergeSwitch, true)
   assert.equal(switched.project.tokenCap, 1)
   assert.deepEqual(switched.project.run.checks, ["npx playwright test"])
+  assert.deepEqual(switched.project.run.holdout_checks, [])
+
+  const withHoldout = acceptProject(widgetPath, widgetYamlWithHoldout, widgetEvidence, settings)
+  assert.equal(withHoldout.ok, true)
+  if (!withHoldout.ok) return
+  assert.deepEqual(withHoldout.project.run.holdout_checks, ["npm run holdout"])
 
   assert.deepEqual(matchTicketFiles(["feature-spec.md", "checkout-plan.md", "notes.png"]), {
     status: "ok",
     spec: "feature-spec.md",
     architecture: "checkout-plan.md",
+    holdout: null,
+  })
+})
+
+test("holdout_checks empty string is malformed and unknown run keys stay malformed", () => {
+  const emptyHoldout = widgetYaml.replace(
+    "timeout_seconds: 30",
+    'timeout_seconds: 30\n  holdout_checks:\n    - ""',
+  )
+  assert.deepEqual(acceptProject(widgetPath, emptyHoldout, widgetEvidence, settings), {
+    ok: false,
+    refusal: { code: "project_malformed" },
+  })
+  const unknownKey = widgetYaml.replace("timeout_seconds: 30", "timeout_seconds: 30\n  mystery: true")
+  assert.deepEqual(acceptProject(widgetPath, unknownKey, widgetEvidence, settings), {
+    ok: false,
+    refusal: { code: "project_malformed" },
+  })
+})
+
+test("matchTicketFiles accepts optional holdout and rejects duplicates", () => {
+  assert.deepEqual(matchTicketFiles(["a-spec.md", "b-plan.md"]), {
+    status: "ok",
+    spec: "a-spec.md",
+    architecture: "b-plan.md",
+    holdout: null,
+  })
+  assert.deepEqual(matchTicketFiles(["a-spec.md", "b-plan.md", "acc-holdout.md"]), {
+    status: "ok",
+    spec: "a-spec.md",
+    architecture: "b-plan.md",
+    holdout: "acc-holdout.md",
+  })
+  assert.deepEqual(matchTicketFiles(["a-spec.md", "b-plan.md", "one-holdout.md", "two-holdout.md"]), {
+    status: "unavailable",
+    files: ["holdout"],
+  })
+  assert.deepEqual(matchTicketFiles(["holdout-spec.md", "checkout-plan.md"]), {
+    status: "ok",
+    spec: "holdout-spec.md",
+    architecture: "checkout-plan.md",
+    holdout: null,
   })
 })
 
@@ -162,6 +212,7 @@ test("filenames match by spec and plan, ignoring case and other characters", () 
     status: "ok",
     spec: "SPEC.MD",
     architecture: "My-Plan.md",
+    holdout: null,
   })
   assert.deepEqual(matchTicketFiles(["readme.md", "shot.png"]), {
     status: "unavailable",
