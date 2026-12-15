@@ -19,7 +19,11 @@ Branch `feature/dcf-control-plane`. Tests: **55 pass**.
 | **F5 Merge switch + PR sync** | not designed | — | — |
 | **F6 Lessons** | not designed | — | — |
 
-Tracker: ShopUp board [dark-code-factory](https://tasks.shopup.vip/boards/103) — parent [#4129](https://tasks.shopup.vip/boards/103?task=4129) (in progress). Slices: [#4503](https://tasks.shopup.vip/boards/103?task=4503) F2 claim loop → [#4505](https://tasks.shopup.vip/boards/103?task=4505) registry sync / [#4504](https://tasks.shopup.vip/boards/103?task=4504) F3 intake → [#4500](https://tasks.shopup.vip/boards/103?task=4500) F4 → [#4501](https://tasks.shopup.vip/boards/103?task=4501) F5 / [#4502](https://tasks.shopup.vip/boards/103?task=4502) F6.
+**Agent queue (trial):** GitHub Issues on this repo — pick `ready-for-agent` ([narrow trial design](docs/superpowers/specs/2026-12-15-github-issues-narrow-trial-design.md)). **Product backlog:** ShopUp board [dark-code-factory](https://tasks.shopup.vip/boards/103) — parent [#4129](https://tasks.shopup.vip/boards/103?task=4129); slices [#4503](https://tasks.shopup.vip/boards/103?task=4503) F2 → [#4505](https://tasks.shopup.vip/boards/103?task=4505) / [#4504](https://tasks.shopup.vip/boards/103?task=4504) → [#4500](https://tasks.shopup.vip/boards/103?task=4500) → [#4501](https://tasks.shopup.vip/boards/103?task=4501) / [#4502](https://tasks.shopup.vip/boards/103?task=4502) (mirrored to Issues).
+
+**ASAP critical path (operational factory, non-factory targets):** F2 claim-loop remainder → registry sync / F3 → F4. The factory repo stays refused as a build target (`factory_repo`).
+
+**Demo harness:** label `ready-for-agent` → build/PR/review/rework on `dcf-demo-target` — [design](docs/superpowers/specs/2026-12-15-issue-driven-demo-harness-design.md), [setup](docs/demo-target.md).
 
 ## Setup
 
@@ -46,7 +50,7 @@ Worker today is an empty 404 shell so secrets have a script to bind to. Claim po
 
 ## What's next
 
-1. **Brainstorm + plan F2 remainder** — Supabase tables, unique-constraint claim lock, Worker cron that lists Ready to Build, calls `decideClaim`, and performs the move (ShopUp + dispatch stubs). Thin vertical before F4.
+1. **F2 claim-loop remainder** (critical path) — Supabase tables, unique-constraint claim lock, Worker cron that lists Ready to Build, calls `decideClaim`, and performs the move (ShopUp + dispatch stubs). Thin vertical before F4. Spec: [2026-11-16-claim-loop-design.md](docs/superpowers/specs/2026-11-16-claim-loop-design.md).
 2. **Registry sync job** — rest of F1: `projects/*.yaml` → Supabase validation (board/repo/App evidence).
 3. **F3 I/O** — fetch matched attachments, store, escalate on unavailable; gzip optional.
-4. Then **F4 → F5 → F6** per Sheet 17 (each needs its own design).
+4. Then **F4 → F5 → F6** per Sheet 17 on a **non-factory** registered target (each needs its own design).
