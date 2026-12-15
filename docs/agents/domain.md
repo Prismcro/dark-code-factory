@@ -1,6 +1,6 @@
 # Domain docs
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+How agents should consume this repo's domain documentation when exploring the codebase.
 
 This repo is single-context: one `GLOSSARY.md` and one `docs/adr/` at the root.
 
@@ -9,13 +9,13 @@ This repo is single-context: one `GLOSSARY.md` and one `docs/adr/` at the root.
 - **`GLOSSARY.md`** at the repo root.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. If the directory does not exist yet, proceed silently.
 
-If any of these files don't exist, proceed silently. The `/domain-modeling` skill creates them lazily when terms or decisions actually get resolved.
+If any of these files don't exist, proceed silently.
 
 ## Use the glossary's vocabulary
 
 When your output names a domain concept (in a ticket title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
 
-If the concept you need isn't in the glossary yet, either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
+If the concept you need isn't in the glossary yet, either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it).
 
 ## Flag ADR conflicts
 

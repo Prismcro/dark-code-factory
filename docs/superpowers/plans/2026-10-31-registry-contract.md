@@ -2,9 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Accept or refuse a `projects/<board name>.yaml` file from caller-supplied evidence, check the claim-time pin, and parse a plan into its four sections.
+**Implementation status (2026-11-15):** complete for this plan's pure contract (`acceptProject`, `checkClaimPin`, `matchTicketFiles` + tests). Not in scope here: live registry sync, `projects/*.yaml` files on disk, or rulesets (later F1 remainder / F5). Plan checkboxes below were not backfilled.
 
-**Architecture:** Three pure functions in one TypeScript module. `acceptProject` applies the registry checks in a fixed order and returns one refusal. `checkClaimPin` compares the current board name to the pinned repository. `parsePlan` splits markdown on the four exact headings. Callers pass evidence in. Nothing in this plan calls ShopUp, GitHub, or Supabase.
+**Goal:** Accept or refuse a `projects/<board name>.yaml` file from caller-supplied evidence, check the claim-time pin, and match a spec markdown and an architecture markdown by filename.
+
+Revised: 2026-10-31, with the parent intake change. `matchTicketFiles` takes attachment names. The spec file's name contains `spec` and not `plan`. The architecture file's name contains `plan` and not `spec`. The match ignores case. This plan does not read headings or the description. A gzip handoff is not an input, and a missing gzip is not a refusal. Tasks below that still call `parsePlan` or require the headings `PRD`, `Architecture`, `Done when`, and `Allowed paths` are withdrawn.
+
+**Architecture:** Three pure functions in one TypeScript module. `acceptProject` applies the registry checks in a fixed order and returns one refusal. `checkClaimPin` compares the current board name to the pinned repository. `matchTicketFiles` selects the two markdown names. Callers pass evidence in. Nothing in this plan calls ShopUp, GitHub, or Supabase.
 
 **Tech Stack:** TypeScript on Node `>=22`, run with `node --experimental-strip-types --test`. YAML via the `yaml` package at `2.9.1`. No Worker runtime.
 
@@ -17,7 +21,7 @@
 - The merge switch defaults to off. A project with no token cap uses 200,000.
 - The sync accepts a file only when the board exists, the repository exists, the App is installed on it, the board name equals the repository name, the repository is not this factory repository, and the `run` block is well-formed.
 - At claim, the current board name is compared to the pinned repository. This function returns the mismatch. It does not create a run.
-- Required plan sections are `PRD`, `Architecture`, `Done when`, and `Allowed paths`. A missing section is a missing decision.
+- A markdown name is the spec file when it contains `spec` and not `plan`, and the architecture file when it contains `plan` and not `spec`. Exactly one of each. A missing gzip is not a refusal. Headings are not read.
 - The first project failure wins, in the design's order: `board_name_illegal`, `project_malformed`, `board_missing`, `board_id_mismatch`, `repo_missing`, `app_not_installed`, `pin_mismatch`, `factory_repo`.
 - The contract never reads a ShopUp board `repo` field. Evidence carries only board `id` and `name`.
 
@@ -26,16 +30,16 @@
 - An unquoted YAML `board_id: 84` is `project_malformed`, while an unquoted `token_cap: 200000` is the number 200000. Pinned in Task 1 and Task 2.
 - A missing board and a missing repository together return only `board_missing`. Pinned in Task 3.
 - A renamed board fails `checkClaimPin` even when the pinned repo still matches the registered file. Pinned in Task 4.
-- A heading whose text is not exact (`Done When`, or `PRD` with a trailing space) leaves that section missing. Pinned in Task 5.
-- `Done when` is returned as trimmed text. It is not matched against `checks` and it is not executed. Pinned in Task 5.
+- A name that contains both `spec` and `plan`, or more than one name for either role, is `unavailable`. Pinned by `matchTicketFiles`.
+- Headings are not matched. A non-markdown attachment is ignored.
 
 ## File structure
 
 - `package.json` — `type: module`, test script, dependency `yaml@2.9.1`.
 - `src/registry/types.ts` — the result unions below.
 - `src/registry/project.ts` — `acceptProject` and `checkClaimPin`.
-- `src/registry/plan.ts` — `parsePlan`.
-- `test/fixture.ts` — the widget project, evidence, settings, and a valid plan.
+- `src/registry/plan.ts` — `matchTicketFiles`.
+- `test/fixture.ts` — the widget project, evidence, and settings.
 - `test/registry.test.ts` — every assertion in this plan.
 
 `acceptProject` uses `parse` from `yaml`. Unknown keys, at the top level or under `run` or `ready`, are `project_malformed`. A path is `projects/<name>.yaml` with exactly one name segment. The name is illegal when it is empty, `.`, `..`, or contains `/`. Any other path that is not that shape is `project_malformed`.
@@ -57,7 +61,7 @@
 - Produces:
   - `acceptProject(path: string, text: string, evidence: Evidence, settings: Settings): ProjectResult`
   - `checkClaimPin(pinnedRepo: string, board: Board | null, owner: string): ClaimResult`
-  - `parsePlan(markdown: string): PlanResult`
+  - `matchTicketFiles(names: readonly string[]): TicketFiles`
   - `Board = { id: string; name: string }`
   - `Evidence = { board: Board | null; repo: { exists: boolean; appInstalled: boolean } }`
   - `Settings = { owner: string; factoryRepo: string }`
@@ -65,8 +69,7 @@
   - `AcceptedProject = { boardId: string; boardName: string; repo: string; mergeSwitch: boolean; tokenCap: number; run: RunBlock }`
   - `ProjectResult = { ok: true; project: AcceptedProject } | { ok: false; refusal: ProjectRefusal }`
   - `ClaimResult = { ok: true } | { ok: false; refusal: { code: "board_missing" } | { code: "pin_mismatch"; repo: string; expected: string } }`
-  - `Plan = { prd: string; architecture: string; doneWhen: string; allowedPaths: string }`
-  - `PlanResult = { ok: true; plan: Plan } | { ok: false; refusal: { code: "duplicate_section"; section: string } | { code: "missing_section"; sections: string[] } }`
+  - `TicketFiles = { status: "ok"; spec: string; architecture: string } | { status: "unavailable"; files: Array<"spec" | "architecture"> }`
   - `ProjectRefusal` codes and fields, as asserted in Tasks 2 and 3: `board_name_illegal` carries `name`; `project_malformed` carries only `code`; `board_id_mismatch` carries `fileBoardId` and `evidenceBoardId`; `repo_missing`, `app_not_installed`, and `factory_repo` carry `repo`; `pin_mismatch` carries `repo` and `expected`.
 
 - [ ] **Step 1: Write the failing test**
@@ -110,10 +113,11 @@ export const widgetEvidence = {
   repo: { exists: true, appInstalled: true },
 }
 
-export const planMarkdown = `# PRD
+export const specMarkdown = `# PRD
 The widget lists items.
+`
 
-# Architecture
+export const planMarkdown = `# Architecture
 One page.
 
 # Done when
@@ -131,6 +135,7 @@ import { parsePlan } from "../src/registry/plan.ts"
 import { acceptProject } from "../src/registry/project.ts"
 import {
   planMarkdown,
+  specMarkdown,
   settings,
   widgetEvidence,
   widgetPath,
@@ -138,7 +143,7 @@ import {
   widgetYamlWithSwitch,
 } from "./fixture.ts"
 
-test("a project file and a four-section plan are accepted", () => {
+test("a project file, spec.md, and plan.md are accepted", () => {
   assert.deepEqual(acceptProject(widgetPath, widgetYaml, widgetEvidence, settings), {
     ok: true,
     project: {
@@ -165,21 +170,24 @@ test("a project file and a four-section plan are accepted", () => {
   assert.equal(switched.project.tokenCap, 1)
   assert.deepEqual(switched.project.run.checks, ["npx playwright test"])
 
-  assert.deepEqual(parsePlan(planMarkdown), {
+  assert.deepEqual(parsePlan(specMarkdown, "spec"), {
     ok: true,
-    plan: {
-      prd: "The widget lists items.",
-      architecture: "One page.",
-      doneWhen: "GET /health returns 200",
-      allowedPaths: "src/**",
-    },
+    file: "spec",
+    prd: "The widget lists items.",
+  })
+  assert.deepEqual(parsePlan(planMarkdown, "plan"), {
+    ok: true,
+    file: "plan",
+    architecture: "One page.",
+    doneWhen: "GET /health returns 200",
+    allowedPaths: "src/**",
   })
 })
 ```
 
 - [ ] **Step 2: Run the test to verify it fails**
 
-Run: `node --experimental-strip-types --test --test-name-pattern "a project file and a four-section plan are accepted" test/registry.test.ts`
+Run: `node --experimental-strip-types --test --test-name-pattern "a project file, spec.md, and plan.md are accepted" test/registry.test.ts`
 
 Expected: FAIL because `../src/registry/project.ts` does not exist.
 
@@ -187,7 +195,7 @@ Expected: FAIL because `../src/registry/project.ts` does not exist.
 
 Add `package.json` with `"type": "module"`, `"engines": { "node": ">=22" }`, script `"test": "node --experimental-strip-types --test test/*.test.ts"`, and dependency `"yaml": "2.9.1"`. Run `npm install`.
 
-Define every type in this task's Interfaces in `src/registry/types.ts`, including the full `ProjectRefusal` union. Implement `acceptProject` and `parsePlan` so the fixture passes. Fill omitted `merge_switch`, `token_cap`, `env`, `services`, and `checks` with `false`, `200000`, `{}`, `[]`, and `[]`. Copy a present `checks` list through. Trim each plan body. `checkClaimPin` returns `{ ok: true }` until Task 4.
+Define every type in this task's Interfaces in `src/registry/types.ts`, including the full `ProjectRefusal` union. Implement `acceptProject` and `parsePlan` so the fixture passes. `parsePlan(markdown, "spec")` requires `PRD`. `parsePlan(markdown, "plan")` requires `Architecture`, `Done when`, and `Allowed paths`. Fill omitted `merge_switch`, `token_cap`, `env`, `services`, and `checks` with `false`, `200000`, `{}`, `[]`, and `[]`. Copy a present `checks` list through. Trim each section body. `checkClaimPin` returns `{ ok: true }` until Task 4.
 
 - [ ] **Step 4: Run the test to verify it passes**
 
@@ -459,23 +467,29 @@ git commit -m "feat: check the claim-time repository pin"
 
 ```ts
 test("a blank section is missing, and every missing heading is named", () => {
+  assert.deepEqual(parsePlan("# PRD\n\n", "spec"), {
+    ok: false,
+    refusal: { code: "missing_section", sections: ["PRD"] },
+  })
   assert.deepEqual(
-    parsePlan("# PRD\n\n# Architecture\nOne page.\n# Done when\n \n# Allowed paths\nsrc/**\n"),
-    { ok: false, refusal: { code: "missing_section", sections: ["PRD", "Done when"] } },
+    parsePlan("# Architecture\nOne page.\n# Done when\n \n# Allowed paths\nsrc/**\n", "plan"),
+    { ok: false, refusal: { code: "missing_section", sections: ["Done when"] } },
   )
 })
 
 test("a heading that is not the exact title does not fill the section", () => {
-  const markdown = planMarkdown.replace("# Done when", "# Done When").replace("# PRD", "# PRD ")
-  assert.deepEqual(parsePlan(markdown), {
+  assert.deepEqual(parsePlan(specMarkdown.replace("# PRD", "# PRD "), "spec"), {
     ok: false,
-    refusal: { code: "missing_section", sections: ["PRD", "Done when"] },
+    refusal: { code: "missing_section", sections: ["PRD"] },
+  })
+  assert.deepEqual(parsePlan(planMarkdown.replace("# Done when", "# Done When"), "plan"), {
+    ok: false,
+    refusal: { code: "missing_section", sections: ["Done when"] },
   })
 })
 
 test("the first repeated heading is a duplicate section", () => {
-  const markdown = "# PRD\nOne.\n# PRD\nTwo.\n# Architecture\nA.\n"
-  assert.deepEqual(parsePlan(markdown), {
+  assert.deepEqual(parsePlan("# PRD\nOne.\n# PRD\nTwo.\n", "spec"), {
     ok: false,
     refusal: { code: "duplicate_section", section: "PRD" },
   })
@@ -484,40 +498,38 @@ test("the first repeated heading is a duplicate section", () => {
 test("Done when is kept as text, and other headings stay in the body", () => {
   const markdown = [
     "Preamble stays out of every section.",
-    "## PRD",
-    "See the note.",
-    "### Note",
-    "still the PRD",
     "# Architecture",
     "One page.",
+    "### Note",
+    "still the architecture",
     "# Done when",
     "curl https://example.com",
     "# Allowed paths",
     "src/**",
+    "# PRD",
+    "a PRD heading in plan.md stays in the body",
   ].join("\n")
-  assert.deepEqual(parsePlan(markdown), {
+  assert.deepEqual(parsePlan(markdown, "plan"), {
     ok: true,
-    plan: {
-      prd: "See the note.\n### Note\nstill the PRD",
-      architecture: "One page.",
-      doneWhen: "curl https://example.com",
-      allowedPaths: "src/**",
-    },
+    file: "plan",
+    architecture: "One page.\n### Note\nstill the architecture",
+    doneWhen: "curl https://example.com",
+    allowedPaths: "src/**\n# PRD\na PRD heading in plan.md stays in the body",
   })
 })
 ```
 
-`missing_section.sections` uses this order and no other: `PRD`, `Architecture`, `Done when`, `Allowed paths`. A duplicate is returned alone, even when other sections are absent. `#` through `######` all open a section. A heading whose text is not one of the four exact titles does not.
+`missing_section.sections` uses this order and no other, keeping only the headings that file requires: `PRD` for `spec`, then `Architecture`, `Done when`, `Allowed paths` for `plan`. A duplicate is returned alone, even when other sections are absent. `#` through `######` open a section only when the title is required for that file. A heading this file does not require stays in the current body. A missing gzip is not a `parsePlan` case.
 
 - [ ] **Step 2: Run the tests to verify they fail**
 
 Run: `node --experimental-strip-types --test --test-name-pattern "blank section|exact title|repeated heading|kept as text" test/registry.test.ts`
 
-Expected: FAIL. Task 1's parser accepts only the fixture's four `#` headings.
+Expected: FAIL. Task 1's parser accepts the two fixture files and does not yet refuse a blank or repeated heading.
 
-- [ ] **Step 3: Implement the heading scan in `parsePlan`**
+- [ ] **Step 3: Implement `matchTicketFiles`**
 
-A section heading is a line matching `/^#{1,6} (.+)$/` whose captured text is exactly one of the four titles. Anything else, including a preamble and a `### Note`, stays in the current body. On a second occurrence of a title, return `duplicate_section` for that title and stop. After the scan, return `missing_section` for every title that is absent or whose body trims to `""`, in the order above. Trim only the ends of a present body.
+Withdrawn: do not scan headings. A name counts when it ends in `.md`, ignoring case. It is `spec` when the name contains `spec` and not `plan`, and `architecture` when it contains `plan` and not `spec`. Exactly one of each returns `{ status: "ok", spec, architecture }` with the original names. Any other count returns `{ status: "unavailable", files }` with the failed roles in the order `spec`, then `architecture`.
 
 - [ ] **Step 4: Run the tests to verify they pass**
 

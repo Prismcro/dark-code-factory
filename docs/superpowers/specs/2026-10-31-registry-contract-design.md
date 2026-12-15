@@ -4,6 +4,8 @@ Date: 2026-10-31
 
 Status: approved
 
+Revised: 2026-10-31. The parent intake change applies here. Claim matches two markdown attachment names. The spec file's name contains `spec` and not `plan`. The architecture file's name contains `plan` and not `spec`. The match ignores case. This contract does not read headings or the description. A gzip handoff is optional and is not an input. A missing gzip is not a refusal.
+
 Parent: [2026-10-25-dcf-control-plane-design.md](2026-10-25-dcf-control-plane-design.md) (approved). If they disagree, the parent wins. Drawings: [docs/ARCHITECTURE.md](../../ARCHITECTURE.md) sheets 06, 07, and 17.
 
 ## Intent
@@ -14,20 +16,20 @@ The first code in the factory is the allowlist and the plan contract, as pure fu
 
 - Turn a `projects/<board name>.yaml` file plus caller-supplied evidence into an accepted project, or one typed refusal.
 - Pin the repository as `{owner}/{board name}` and refuse a name that no longer matches that pin.
-- Turn plan markdown into the four required sections, or name every section that is missing or blank.
+- Turn attachment names into the spec file and the architecture file, or name each role that is missing or matched more than once.
 
 ## Non-goals
 
 - HTTP, cron, Supabase writes, App installation, and default-branch rulesets.
-- Storing the handoff, gzip, or a comment on the ticket.
-- Setting ESCALATED or returning a ticket to ARCHITECTURE. The caller does that from a refusal.
+- Storing the spec file, the architecture file, or the gzip, and posting a comment on the ticket. A missing gzip is not a refusal this contract returns.
+- Setting ESCALATED or returning a ticket to ARCHITECTURE. The caller does that from a refusal. A missing or ambiguous file is the caller's escalate. A heading is not a refusal.
 - Matching `Allowed paths` globs, or deciding whether `Done when` is an HTTP request or one of `checks`.
 - Registering a real board. Tests pass file text and evidence in.
 
 ## Anti-goals
 
 - A check that opens a network connection or reads a secret.
-- A parser that treats a missing or blank section as present.
+- A matcher that treats a heading inside a file as the file's name.
 - Reading a ShopUp board's `repo` field. The caller passes the board id and the board name only.
 
 ## Constraints
@@ -37,7 +39,7 @@ The first code in the factory is the allowlist and the plan contract, as pure fu
 - The merge switch defaults to off. A project with no token cap uses 200,000.
 - The sync accepts a file only when the board exists, the repository exists, the App is installed on it, the board name equals the repository name, the repository is not this factory repository, and the `run` block is well-formed.
 - At claim, the current board name is compared to the pinned repository. This function returns the mismatch. It does not create a run.
-- Required plan sections are `PRD`, `Architecture`, `Done when`, and `Allowed paths`. A missing section is a missing decision.
+- A markdown name is the spec file when it contains `spec` and not `plan`, and the architecture file when it contains `plan` and not `spec`. Exactly one of each. The match ignores case. A heading is not read.
 
 ## Approaches
 
@@ -49,7 +51,7 @@ Three cuts of the first plan were considered.
 
 **All of the registry at once.** Files, parser, live sync, claim-time effects, and the ruleset together. The ruleset depends on the App and on the merge work later in the build order.
 
-**Chosen: registry contract.** It is the piece the parent says must exist before claim or the planning dialogs, and it can be tested with fixtures.
+**Chosen: registry contract.** It is the piece the parent says must exist before claim, and it can be tested with fixtures. There is no planning dialog in this contract.
 
 ## Project file
 
@@ -111,13 +113,13 @@ A second function. Inputs are the pinned `owner/name`, the current board (or its
 
 No other project fields are re-checked here. A rename cannot produce a new repository address.
 
-## Plan parser
+## Ticket files
 
-Input is the plan markdown as text. Gzip and storage are a later slice.
+Input is the attachment names. One function, `matchTicketFiles`. Gzip, storage, file bytes, and the ticket description are outside this function. A missing gzip is not a refusal. A file that will not open is the caller's `unavailable`, not this function's.
 
-**Call:** a section starts at an ATX heading (`#` through `######`) whose text is exactly `PRD`, `Architecture`, `Done when`, or `Allowed paths`. The body runs until the next such heading. Other headings stay inside the body. Order does not matter. A second heading for the same section is `duplicate_section`.
+**Call:** a name counts only when it ends in `.md`, ignoring case. It is the spec file when the name contains `spec` and not `plan`. It is the architecture file when the name contains `plan` and not `spec`. Any other characters in the name are allowed (`feature-spec.md`, `checkout-plan.md`). A name that contains both words counts as neither.
 
-Output is the four bodies, trimmed, or `missing_section` listing every required heading that is absent or whose body is empty after trimming. A body that is present is not interpreted. Glob syntax and the meaning of `Done when` belong to the path gate and the test stage.
+Output is `ok` with the two original names, or `unavailable` listing each role that is absent or matched more than once, in the order `spec`, then `architecture`. Headings are not read.
 
 ## Left to the builder
 
@@ -128,4 +130,4 @@ Output is the four bodies, trimmed, or `missing_section` listing every required 
 
 ## Test bar
 
-Fixtures cover each refusal in the project order, both claim refusals, a plan with all four sections, a blank section, a duplicate section, and a file whose ShopUp `repo` field is never consulted because it is not an input.
+Fixtures cover each refusal in the project order, both claim refusals, a spec name and an architecture name that are not exactly `spec.md` and `plan.md`, a name match that ignores case, zero matches, more than one match, a name that contains both words, and a file whose ShopUp `repo` field is never consulted because it is not an input. A missing gzip is not a fixture, because it is not an input. Headings are not a fixture.
