@@ -1,0 +1,40 @@
+name: demo-ready-for-agent
+
+on:
+  issues:
+    types: [labeled, opened]
+
+concurrency:
+  group: demo-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    if: |
+      (github.event.action == 'labeled' && github.event.label.name == 'ready-for-agent') ||
+      (github.event.action == 'opened' && contains(join(github.event.issue.labels.*.name, ','), 'ready-for-agent'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install deps
+        run: npm ci || npm install
+      - name: Run demo harness
+        env:
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_TOKEN: ${{ secrets.DCF_DEMO_TARGET_TOKEN }}
+          DCF_DEMO_TARGET_REPO: ${{ vars.DCF_DEMO_TARGET_REPO || 'Prismcro/dcf-demo-target' }}
+          DCF_DEMO_PROVIDER: ${{ vars.DCF_DEMO_PROVIDER || 'stub' }}
+          DCF_DEMO_MODEL: ${{ vars.DCF_DEMO_MODEL || 'stub' }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: node --experimental-strip-types scripts/demo-harness.ts

@@ -15,8 +15,18 @@ Under the factory GitHub owner (e.g. `Prismcro`):
 
 The harness **does not** create the org repo. If the target is missing, the workflow comments on the Issue and fails.
 
+## Secrets / vars on the factory repo
+
+| Name | Kind |
+| --- | --- |
+| `DCF_DEMO_TARGET_TOKEN` | Secret — PAT or token that can push and open PRs on `dcf-demo-target` |
+| `DCF_DEMO_TARGET_REPO` | Variable — default `Prismcro/dcf-demo-target` |
+| `DCF_DEMO_PROVIDER` | Variable — `stub` \| `anthropic` \| `openai` |
+| `DCF_DEMO_MODEL` | Variable — model id when not stub |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Secret — when provider is live |
+
 ## Manual check
 
-1. Open an Issue on `dark-code-factory` with plain-words, **Done when**, and Allowed paths.
+1. Open an Issue on `dark-code-factory` with plain-words, **Done when**, and Allowed paths (start as `needs-triage`).
 2. Label `ready-for-agent`.
-3. Expect Issue comments (started, PR URL), a PR on `dcf-demo-target`, at least one formal review, and rework comments if REQUEST_CHANGES.
+3. Expect Issue comments (started, PR URL), a PR on `dcf-demo-target`, **at least one formal review**, rework comments if `REQUEST_CHANGES`, then “ready for your merge” or budget-exhausted handoff.

@@ -6,7 +6,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts test/demo/*.test.ts",
+    "demo:harness": "node --experimental-strip-types scripts/demo-harness.ts"
   },
   "dependencies": {
     "yaml": "2.9.1"
