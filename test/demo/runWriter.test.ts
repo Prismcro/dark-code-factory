@@ -35,5 +35,5 @@ cmd: npm test
 `
   const r = await runWriterOnce({ issueBody: body, worktree: root, maxRounds: 3 })
   assert.equal(r.ok, true)
-  assert.ok(fs.existsSync(path.join(root, "src", "hello.js")))
+  assert.ok(fs.existsSync(path.join(root, "src", "dcf_stub.js")))
 })

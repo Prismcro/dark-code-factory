@@ -8,13 +8,15 @@ export type CompleteRequest = {
 
 export type CompleteResult = { text: string; usage?: unknown }
 
+// Unique path so re-running stub smoke against a seeded target does not collide
+// with a leftover src/hello.js from an earlier demo.
 const STUB_DIFF = `\`\`\`diff
-diff --git a/src/hello.js b/src/hello.js
+diff --git a/src/dcf_stub.js b/src/dcf_stub.js
 new file mode 100644
 --- /dev/null
-+++ b/src/hello.js
++++ b/src/dcf_stub.js
 @@ -0,0 +1 @@
-+export const hello = 1
++export const dcfStub = 1
 \`\`\`
 `
 
