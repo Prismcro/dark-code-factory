@@ -8,3 +8,4 @@ tfplan
 **/.terraform/
 .env
 .env.local
+eval/harness-pack/tasks/**/environment/MARKER

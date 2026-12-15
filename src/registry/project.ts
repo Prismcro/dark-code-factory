@@ -2,7 +2,7 @@ import { parse } from "yaml"
 import type { Board, ClaimResult, Evidence, ProjectRefusal, ProjectResult, RunBlock, Settings } from "./types.ts"
 
 const fileKeys = new Set(["board_id", "repo", "merge_switch", "token_cap", "run"])
-const runKeys = new Set(["setup", "boot", "ready", "env", "services", "checks"])
+const runKeys = new Set(["setup", "boot", "ready", "env", "services", "checks", "holdout_checks"])
 const readyKeys = new Set(["path", "timeout_seconds"])
 
 type ProjectFile = {
@@ -17,6 +17,7 @@ type ProjectFile = {
     env?: Record<string, string>
     services?: string[]
     checks?: string[]
+    holdout_checks?: string[]
   }
 }
 
@@ -99,6 +100,7 @@ function projectShape(
   if ("env" in raw.run && !stringMap(raw.run.env)) return malformed()
   if ("services" in raw.run && !stringList(raw.run.services)) return malformed()
   if ("checks" in raw.run && !stringList(raw.run.checks)) return malformed()
+  if ("holdout_checks" in raw.run && !stringList(raw.run.holdout_checks)) return malformed()
   return { ok: true, file: raw as ProjectFile }
 }
 
@@ -110,6 +112,7 @@ function runBlock(file: ProjectFile): RunBlock {
     env: file.run.env ?? {},
     services: file.run.services ?? [],
     checks: file.run.checks ?? [],
+    holdout_checks: file.run.holdout_checks ?? [],
   }
 }
 

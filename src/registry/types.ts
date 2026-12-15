@@ -14,6 +14,7 @@ export type RunBlock = {
   env: Record<string, string>
   services: string[]
   checks: string[]
+  holdout_checks: string[]
 }
 
 export type AcceptedProject = {
@@ -48,10 +49,10 @@ export type ClaimRow =
   | { status: "claimed" }
   | { status: "dispatched"; jobBound: boolean }
 
-export type TicketRole = "spec" | "architecture"
+export type TicketRole = "spec" | "architecture" | "holdout"
 
 export type TicketFiles =
-  | { status: "ok"; spec: string; architecture: string }
+  | { status: "ok"; spec: string; architecture: string; holdout: string | null }
   | { status: "unavailable"; files: TicketRole[] }
 
 export type TicketFault = { code: "files_unavailable"; files: TicketRole[] }
