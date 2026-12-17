@@ -1,6 +1,6 @@
 # Factory Vertex AI inference
 
-Status: proposed, pending design approval.
+Status: approved on 2026-12-17.
 
 ## Outcome
 
