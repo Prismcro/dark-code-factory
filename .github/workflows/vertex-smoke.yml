@@ -1,0 +1,47 @@
+name: vertex-smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub environment (dev or prod)
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Preflight smoke configuration
+        env:
+          VERTEX_ENVIRONMENT: ${{ inputs.environment }}
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_WIF_PROVIDER: ${{ vars.VERTEX_WIF_PROVIDER }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+          VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
+          VERTEX_RESPONSES_BASE_URL: ${{ vars.VERTEX_RESPONSES_BASE_URL }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+        run: node --experimental-strip-types scripts/vertex-preflight.ts --stage smoke --environment ${{ inputs.environment }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.VERTEX_WIF_PROVIDER }}
+          service_account: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+      - name: Writer smoke (synthetic target)
+        env:
+          VERTEX_ENVIRONMENT: ${{ inputs.environment }}
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+        run: node --experimental-strip-types scripts/vertex-writer-smoke.ts

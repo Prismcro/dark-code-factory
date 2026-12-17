@@ -1,0 +1,22 @@
+{
+  "models": [
+    {
+      "name": "muse-ember-1.1",
+      "publisher": "meta",
+      "canonical_id": "meta/muse-ember-1.1",
+      "location": "global",
+      "responses_host": "aiplatform.googleapis.com",
+      "responses_path": "/v1/projects/{project_id}/locations/global/publishers/meta/v1/responses",
+      "policy_predict": "publishers/meta/models/muse-ember-1.1:predict"
+    },
+    {
+      "name": "gpt-6.2-sol",
+      "publisher": "openai",
+      "canonical_id": "gpt-6.2-sol",
+      "location": "global",
+      "responses_host": "aiplatform.googleapis.com",
+      "responses_path": "/v1/projects/{project_id}/locations/global/publishers/openai/v1/responses",
+      "policy_predict": "publishers/openai/models/gpt-6.2-sol:predict"
+    }
+  ]
+}

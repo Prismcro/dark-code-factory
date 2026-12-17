@@ -18,6 +18,16 @@ import { applyUnifiedDiff } from "../src/demo/applyDiff.ts"
 import { parseIssueBody } from "../src/demo/parseIssue.ts"
 import { branchName, newRunId } from "../src/demo/runId.ts"
 import { pickTestCommand } from "../src/demo/cmdAllowlist.ts"
+import {
+  assertLiveVertexReady,
+  factoryRepoGuard,
+  resolveHarnessLiveMode,
+} from "../src/demo/liveIntent.ts"
+import { checkVertexEnv } from "../src/vertex/env.ts"
+import {
+  runTargetTestsInSandbox,
+  runTargetTestsOnHost,
+} from "../src/demo/targetSandbox.ts"
 
 function gh(args: string[], token: string, cwd?: string): string {
   return execFileSync("gh", args, {
@@ -123,12 +133,34 @@ async function main() {
   if (!issueNumber || !targetRepo || !factory) {
     throw new Error("ISSUE_NUMBER, DCF_DEMO_TARGET_REPO, GITHUB_REPOSITORY required")
   }
-  if (targetRepo === factory) {
+  try {
+    factoryRepoGuard(factory, targetRepo)
+  } catch (e) {
     commentFactoryIssue(
       String(issueNumber),
-      "Demo harness refused: target repo must not be the factory repository.",
+      e instanceof Error ? e.message : String(e),
     )
     process.exit(1)
+  }
+
+  const liveMode = resolveHarnessLiveMode()
+  const liveEnvironment = liveMode === "live-prod" ? "prod" : "dev"
+  const runHarnessTests = (worktree: string, cmds: string[]) => {
+    const command = pickTestCommand(cmds)
+    if (liveMode !== "offline") return runTargetTestsInSandbox(worktree, command)
+    return runTargetTestsOnHost(worktree, command)
+  }
+  if (liveMode !== "offline") {
+    try {
+      const invalid = checkVertexEnv("live", liveEnvironment, process.env)
+      assertLiveVertexReady(liveMode, invalid, liveEnvironment)
+    } catch (e) {
+      commentFactoryIssue(
+        String(issueNumber),
+        e instanceof Error ? e.message : String(e),
+      )
+      process.exit(1)
+    }
   }
 
   const parsed = parseIssueBody(issueBody)
@@ -183,6 +215,7 @@ async function main() {
     worktree: work,
     maxRounds: 3,
     model: writerModel,
+    runTests: runHarnessTests,
   })
   if (!written.ok) {
     commentFactoryIssue(
@@ -369,20 +402,9 @@ async function main() {
         const applied = applyUnifiedDiff(work, d, parsed.allowedPaths)
         if (!applied.ok) return applied
       }
-      const testCmd = pickTestCommand(parsed.cmds)
-      try {
-        lastTestOutput = execFileSync("bash", ["-lc", testCmd], {
-          cwd: work,
-          encoding: "utf8",
-          env: {
-            PATH: process.env.PATH ?? "",
-            HOME: process.env.HOME ?? "",
-            TMPDIR: process.env.TMPDIR ?? "/tmp",
-            NODE_ENV: "test",
-          },
-        })
-      } catch (e) {
-        const err = e as { stdout?: string; stderr?: string }
+      const testResult = runHarnessTests(work, parsed.cmds)
+      if (!testResult.ok) {
+        const err = { stdout: testResult.output, stderr: "" } as { stdout?: string; stderr?: string }
         lastTestOutput = `${err.stdout ?? ""}${err.stderr ?? ""}`
         return { ok: false, reason: "rework tests failed" }
       }

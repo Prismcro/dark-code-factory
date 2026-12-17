@@ -1,0 +1,58 @@
+name: vertex-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub environment (dev or prod)
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+
+concurrency:
+  group: vertex-deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Preflight configuration
+        env:
+          VERTEX_ENVIRONMENT: ${{ inputs.environment }}
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_WIF_PROVIDER: ${{ vars.VERTEX_WIF_PROVIDER }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+        run: node --experimental-strip-types scripts/vertex-preflight.ts --stage deploy --environment ${{ inputs.environment }}
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.VERTEX_WIF_PROVIDER }}
+          service_account: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: opentofu/setup-opentofu@v1
+      - name: OpenTofu deploy apply
+        working-directory: infra/vertex/deploy
+        env:
+          TF_VAR_project_id: ${{ vars.VERTEX_PROJECT_ID }}
+          TF_VAR_environment: ${{ inputs.environment }}
+          TF_VAR_invoke_service_account_email: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+        run: |
+          tofu init -input=false
+          tofu apply -auto-approve -input=false
+      - name: Export runtime outputs
+        working-directory: infra/vertex/deploy
+        run: tofu output -json > "${{ runner.temp }}/vertex-deploy-output.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vertex-deploy-output-${{ inputs.environment }}
+          path: ${{ runner.temp }}/vertex-deploy-output.json
