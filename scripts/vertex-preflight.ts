@@ -31,10 +31,13 @@ function annotateError(message: string): void {
 
 const { stage, environment } = parseArgs(process.argv)
 const env = process.env
-const invalid = [
-  ...checkVertexEnv(stage, environment, env),
-  ...wrongEnvironmentKeys(environment, env, loadBindings()),
-]
+  const bindings = loadBindings()
+  const invalid = [
+    ...checkVertexEnv(stage, environment, env),
+    ...(Object.keys(bindings).length > 0
+      ? wrongEnvironmentKeys(environment, env, bindings)
+      : []),
+  ]
 if (invalid.length > 0) {
   const unique = [...new Set(invalid)]
   const msg = vertexPreflightMessage(environment, unique)

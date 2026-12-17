@@ -37,7 +37,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.ref"         = "assertion.ref"
     "attribute.environment" = "assertion.environment"
   }
-  attribute_condition = "attribute.repository == \"${var.factory_repository}\" && attribute.environment == \"${var.environment}\""
+  attribute_condition = "attribute.repository == \"${var.factory_repository}\" && attribute.environment == \"${var.environment}\" && (attribute.ref.startsWith(\"refs/heads/feature/\") || attribute.ref == \"refs/heads/main\")"
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }
@@ -58,6 +58,24 @@ resource "google_service_account_iam_member" "invoke_wif" {
 resource "google_project_iam_member" "deploy_state" {
   project = var.project_id
   role    = "roles/storage.objectAdmin"
+  member  = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+resource "google_project_iam_member" "deploy_aiplatform" {
+  project = var.project_id
+  role    = "roles/aiplatform.admin"
+  member  = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+resource "google_project_iam_member" "deploy_service_usage" {
+  project = var.project_id
+  role    = "roles/serviceusage.serviceUsageAdmin"
+  member  = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+resource "google_project_iam_member" "deploy_orgpolicy" {
+  project = var.project_id
+  role    = "roles/orgpolicy.policyAdmin"
   member  = "serviceAccount:${google_service_account.deploy.email}"
 }
 

@@ -44,6 +44,9 @@ export function createVertexCompletion(
       throw new Error(`Vertex unknown model ${modelId} (${config.environment})`)
     }
     const url = responsesUrl(model, config.projectId)
+    if (!url.startsWith(`https://${model.responses_host}/`)) {
+      throw new Error(`Vertex invalid responses host for ${modelId} (${config.environment})`)
+    }
     const token = await getAccessToken()
   const res = await fetchFn(url, {
       method: "POST",

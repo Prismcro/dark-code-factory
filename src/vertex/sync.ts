@@ -86,11 +86,18 @@ export async function syncPhase(
     return
   }
   if (!evidence) throw new Error("activate requires smoke evidence")
+  if (!evidence.ref?.trim() || !evidence.smokeRunId?.trim()) {
+    throw new Error("activate requires ref and smokeRunId evidence")
+  }
   if (evidence.environment !== environment) {
     throw new Error("activate evidence environment mismatch")
   }
   if (outputs.VERTEX_PROJECT_ID !== evidence.projectId) {
     throw new Error("activate evidence project mismatch")
+  }
+  const currentProvider = await reader(environment, "DCF_DEMO_PROVIDER")
+  if (currentProvider?.trim() === "vertex") {
+    throw new Error("activate refused: provider already active; runtime sync first")
   }
   for (const key of [...BOOTSTRAP_KEYS, ...RUNTIME_KEYS]) {
     const want = outputs[key]

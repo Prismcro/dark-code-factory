@@ -12,7 +12,7 @@ Operator runbook for per-environment managed Vertex inference (`dev`, `prod`).
 ## Order
 
 1. Create GitHub environments `dev` and `prod` on the factory repo.
-2. Seed placeholders: `node --experimental-strip-types scripts/vertex-sync.ts seed dev /dev/null` (requires a minimal output JSON wrapper — or set `UNSET` manually for all ten keys listed in `docs/environment-variables.md`).
+2. Seed placeholders: `node --experimental-strip-types scripts/vertex-sync.ts seed dev`
 3. Bootstrap trust and state (operator credentials): `tofu -chdir=infra/vertex/bootstrap apply` with `TF_VAR_project_id`, `TF_VAR_environment`, `TF_VAR_factory_repository`.
 4. Sync bootstrap outputs: `scripts/vertex-sync.ts bootstrap <env> <bootstrap-output.json>`.
 5. Run **vertex-deploy** workflow (dispatch) for the environment; download artifact; sync runtime outputs.

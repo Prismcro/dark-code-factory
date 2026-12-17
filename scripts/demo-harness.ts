@@ -196,11 +196,10 @@ async function main() {
 
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "dcf-target-"))
   try {
-    execFileSync(
-      "git",
-      ["clone", `https://x-access-token:${tTok}@github.com/${targetRepo}.git`, work],
-      { stdio: "pipe" },
-    )
+    execFileSync("gh", ["repo", "clone", targetRepo, work], {
+      stdio: "pipe",
+      env: { ...process.env, GH_TOKEN: tTok, GITHUB_TOKEN: tTok },
+    })
   } catch (e) {
     commentFactoryIssue(
       String(issueNumber),
@@ -403,9 +402,8 @@ async function main() {
         if (!applied.ok) return applied
       }
       const testResult = runHarnessTests(work, parsed.cmds)
+      lastTestOutput = testResult.output
       if (!testResult.ok) {
-        const err = { stdout: testResult.output, stderr: "" } as { stdout?: string; stderr?: string }
-        lastTestOutput = `${err.stdout ?? ""}${err.stderr ?? ""}`
         return { ok: false, reason: "rework tests failed" }
       }
       execFileSync("git", ["add", "-A"], { cwd: work })

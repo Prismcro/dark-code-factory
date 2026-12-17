@@ -101,7 +101,7 @@ async function completeVertex(req: CompleteRequest): Promise<CompleteResult> {
   }
   const getToken = async () => {
     const { execFileSync } = await import("node:child_process")
-    return execFileSync("gcloud", ["auth", "application-default", "print-access-token"], {
+    return execFileSync("gcloud", ["auth", "print-access-token"], {
       encoding: "utf8",
     }).trim()
   }

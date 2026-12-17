@@ -1,6 +1,8 @@
 terraform {
   required_version = ">= 1.8"
 
+  backend "gcs" {}
+
   required_providers {
     google = {
       source  = "hashicorp/google"

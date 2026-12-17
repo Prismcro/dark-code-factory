@@ -18,7 +18,8 @@ function listTree(root: string): string {
       if (name === ".git" || name === "node_modules") continue
       const p = path.join(dir, name)
       const rel = prefix ? `${prefix}/${name}` : name
-      const st = fs.statSync(p)
+      const st = fs.lstatSync(p)
+      if (st.isSymbolicLink()) continue
       if (st.isDirectory()) walk(p, rel)
       else out.push(rel)
     }

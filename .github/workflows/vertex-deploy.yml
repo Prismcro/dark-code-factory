@@ -47,7 +47,9 @@ jobs:
           TF_VAR_environment: ${{ inputs.environment }}
           TF_VAR_invoke_service_account_email: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
         run: |
-          tofu init -input=false
+          tofu init -input=false \
+            -backend-config="bucket=${{ vars.VERTEX_STATE_BUCKET }}" \
+            -backend-config="prefix=vertex/deploy/${{ inputs.environment }}"
           tofu apply -auto-approve -input=false
       - name: Export runtime outputs
         working-directory: infra/vertex/deploy

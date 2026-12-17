@@ -11,6 +11,11 @@ variable "invoke_service_account_email" {
   description = "Runtime invocation identity email from bootstrap"
 }
 
+variable "state_bucket" {
+  type        = string
+  description = "OpenTofu state bucket from bootstrap output"
+}
+
 variable "models_config_path" {
   type    = string
   default = "../../../config/vertex-models.json"
