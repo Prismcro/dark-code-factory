@@ -39,7 +39,7 @@ function defaultDockerRunner(stageDir: string, command: string): { ok: boolean; 
       "-w",
       "/work",
       "-u",
-      "1000:1000",
+      `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
       "--env",
       "NODE_ENV=test",
       "--env",

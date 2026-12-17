@@ -127,7 +127,11 @@ async function waitForForeignApprove(opts: {
 
 async function main() {
   const issueNumber = Number(process.env.ISSUE_NUMBER)
-  const issueBody = process.env.ISSUE_BODY ?? ""
+  const issueBody =
+    process.env.ISSUE_BODY ??
+    (process.env.ISSUE_BODY_FILE
+      ? fs.readFileSync(process.env.ISSUE_BODY_FILE, "utf8")
+      : "")
   const targetRepo = process.env.DCF_DEMO_TARGET_REPO
   const factory = process.env.GITHUB_REPOSITORY
   if (!issueNumber || !targetRepo || !factory) {
@@ -200,10 +204,10 @@ async function main() {
       stdio: "pipe",
       env: { ...process.env, GH_TOKEN: tTok, GITHUB_TOKEN: tTok },
     })
-  } catch (e) {
+  } catch {
     commentFactoryIssue(
       String(issueNumber),
-      `Demo harness: could not clone target \`${targetRepo}\` (create it and install the token).\n${e instanceof Error ? e.message : String(e)}\nActions: ${actionsUrl}`,
+      `Demo harness: could not clone target \`${targetRepo}\` (create the repo and install \`DCF_DEMO_TARGET_TOKEN\` with contents access).\nActions: ${actionsUrl}`,
     )
     process.exit(1)
   }

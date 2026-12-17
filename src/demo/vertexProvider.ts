@@ -39,18 +39,24 @@ export function createVertexCompletion(
     if (!modelId) {
       throw new Error(`Vertex inference requires model (${config.environment})`)
     }
+    try {
     const model = modelByName(config.models, modelId)
     if (!model) {
       throw new Error(`Vertex unknown model ${modelId} (${config.environment})`)
     }
     const url = responsesUrl(model, config.projectId)
-    if (!url.startsWith(`https://${model.responses_host}/`)) {
-      throw new Error(`Vertex invalid responses host for ${modelId} (${config.environment})`)
+    if (
+      !url.startsWith("https://aiplatform.googleapis.com/") ||
+      !url.includes(`/projects/${config.projectId}/`) ||
+      url.includes("..")
+    ) {
+      throw new Error(`Vertex invalid responses URL for ${modelId} (${config.environment})`)
     }
     const token = await getAccessToken()
-  const res = await fetchFn(url, {
+    const res = await fetchFn(url, {
       method: "POST",
       redirect: "manual",
+      signal: AbortSignal.timeout(120_000),
       headers: {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
@@ -83,5 +89,9 @@ export function createVertexCompletion(
       throw new Error(`Vertex ${modelId} returned empty output (${config.environment})`)
     }
     return { text, usage: (data as { usage?: unknown })?.usage }
+    } catch (e) {
+      if (e instanceof Error && e.message.startsWith("Vertex ")) throw e
+      throw new Error(`Vertex ${modelId} request failed (${config.environment})`)
+    }
   }
 }

@@ -27,6 +27,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Export environment bindings for preflight
+        env:
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+        run: node --experimental-strip-types scripts/vertex-export-bindings.ts ${{ inputs.environment }} >> "$GITHUB_ENV"
       - name: Preflight configuration
         env:
           VERTEX_ENVIRONMENT: ${{ inputs.environment }}
@@ -34,6 +41,7 @@ jobs:
           VERTEX_WIF_PROVIDER: ${{ vars.VERTEX_WIF_PROVIDER }}
           VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
           VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
         run: node --experimental-strip-types scripts/vertex-preflight.ts --stage deploy --environment ${{ inputs.environment }}
       - uses: google-github-actions/auth@v2
         with:

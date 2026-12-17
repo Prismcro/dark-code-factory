@@ -8,7 +8,9 @@ const FULL: Record<string, string> = {
   VERTEX_LOCATION: "global",
   VERTEX_RESPONSES_BASE_URL:
     "https://aiplatform.googleapis.com/v1/projects/proj-dev/locations/global/publishers/openai/v1",
-  VERTEX_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/gh",
+  VERTEX_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/github-deploy",
+  VERTEX_INVOKE_WIF_PROVIDER:
+    "projects/1/locations/global/workloadIdentityPools/p/providers/github-invoke",
   VERTEX_DEPLOY_SERVICE_ACCOUNT: "deploy@proj-dev.iam.gserviceaccount.com",
   VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@proj-dev.iam.gserviceaccount.com",
   VERTEX_STATE_BUCKET: "state-dev",
@@ -42,8 +44,10 @@ test("interruptedPublish_providerUnpublishedUntilReadback", async () => {
     await syncPhase("activate", "dev", FULL, gh.writer, gh.reader, {
       environment: "dev",
       projectId: "wrong",
-      ref: "refs/heads/x",
+      ref: "refs/heads/feature/x",
       smokeRunId: "1",
+      workflow: "vertex-smoke",
+      conclusion: "success",
     })
   } catch {
     activateFailed = true
@@ -55,6 +59,8 @@ test("interruptedPublish_providerUnpublishedUntilReadback", async () => {
     projectId: "proj-dev",
     ref: "refs/heads/feature/vertex-ai-inference",
     smokeRunId: "2",
+    workflow: "vertex-smoke",
+    conclusion: "success",
   })
   assert.equal(await gh.reader("dev", "DCF_DEMO_PROVIDER"), "vertex")
 })
@@ -67,11 +73,29 @@ test("wrongScope_activateFails", async () => {
     syncPhase("activate", "prod", FULL, gh.writer, gh.reader, {
       environment: "prod",
       projectId: "proj-dev",
-      ref: "r",
+      ref: "refs/heads/feature/r",
       smokeRunId: "1",
+      workflow: "vertex-smoke",
+      conclusion: "success",
     }),
   )
   assert.equal(await gh.reader("prod", "DCF_DEMO_PROVIDER"), undefined)
+})
+
+test("activate_untrusted_ref_rejected", async () => {
+  const gh = memGh()
+  await syncPhase("bootstrap", "dev", FULL, gh.writer, gh.reader)
+  await syncPhase("runtime", "dev", FULL, gh.writer, gh.reader)
+  await assert.rejects(() =>
+    syncPhase("activate", "dev", FULL, gh.writer, gh.reader, {
+      environment: "dev",
+      projectId: "proj-dev",
+      ref: "refs/heads/untrusted",
+      smokeRunId: "1",
+      workflow: "vertex-smoke",
+      conclusion: "success",
+    }),
+  )
 })
 
 test("seed_onlyMissing", async () => {

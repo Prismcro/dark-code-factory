@@ -2,17 +2,15 @@
 import fs from "node:fs"
 import { loadVertexModels, type VertexModelRecord } from "../src/vertex/inventory.ts"
 import { validateChangedModels, type ModelRouteLookup } from "../src/vertex/modelValidation.ts"
-
-const AUTHORITATIVE: Record<string, { publishers: string[] }> = {
-  "muse-ember-1.1": { publishers: ["meta"] },
-  "gpt-6.2-sol": { publishers: ["openai"] },
-}
+import { catalogMismatch } from "../src/vertex/modelCatalog.ts"
 
 const lookup: ModelRouteLookup = async (model) => {
-  const auth = AUTHORITATIVE[model.name]
-  if (!auth) return { ok: false, kind: "entitlement", detail: "not in authoritative catalog" }
-  if (!auth.publishers.includes(model.publisher)) {
-    return { ok: false, kind: "unsupported-route", detail: "publisher mismatch" }
+  const mismatch = catalogMismatch(model)
+  if (mismatch) {
+    if (mismatch.startsWith("unknown model")) {
+      return { ok: false, kind: "entitlement", detail: mismatch }
+    }
+    return { ok: false, kind: "unsupported-route", detail: mismatch }
   }
   return { ok: true }
 }

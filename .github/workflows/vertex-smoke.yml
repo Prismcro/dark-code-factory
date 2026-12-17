@@ -23,25 +23,43 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Export environment bindings for preflight
+        env:
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+        run: node --experimental-strip-types scripts/vertex-export-bindings.ts ${{ inputs.environment }} >> "$GITHUB_ENV"
       - name: Preflight smoke configuration
         env:
           VERTEX_ENVIRONMENT: ${{ inputs.environment }}
           VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
-          VERTEX_WIF_PROVIDER: ${{ vars.VERTEX_WIF_PROVIDER }}
-          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
-          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+          VERTEX_INVOKE_WIF_PROVIDER: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
           VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
           VERTEX_RESPONSES_BASE_URL: ${{ vars.VERTEX_RESPONSES_BASE_URL }}
           VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
           DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+          DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
         run: node --experimental-strip-types scripts/vertex-preflight.ts --stage smoke --environment ${{ inputs.environment }}
       - uses: google-github-actions/auth@v2
         with:
-          workload_identity_provider: ${{ vars.VERTEX_WIF_PROVIDER }}
+          workload_identity_provider: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
           service_account: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
-      - name: Writer smoke (synthetic target)
+      - name: Policy and allowlist smoke
         env:
           VERTEX_ENVIRONMENT: ${{ inputs.environment }}
           VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
           DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+          DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
+        run: node --experimental-strip-types scripts/vertex-policy-smoke.ts
+      - name: Writer smoke (synthetic target)
+        env:
+          VERTEX_ENVIRONMENT: ${{ inputs.environment }}
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_INVOKE_WIF_PROVIDER: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
+          VERTEX_RESPONSES_BASE_URL: ${{ vars.VERTEX_RESPONSES_BASE_URL }}
+          DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+          DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
         run: node --experimental-strip-types scripts/vertex-writer-smoke.ts

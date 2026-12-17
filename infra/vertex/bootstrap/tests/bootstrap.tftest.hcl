@@ -45,6 +45,22 @@ run "bootstrap_outputs_four_github_keys" {
   assert {
     condition = contains(
       keys(output.github_environment_variables),
+      "VERTEX_INVOKE_WIF_PROVIDER",
+    )
+    error_message = "bootstrap must output VERTEX_INVOKE_WIF_PROVIDER"
+  }
+
+  assert {
+    condition = contains(
+      keys(output.github_environment_variables),
+      "VERTEX_INVOKE_SERVICE_ACCOUNT",
+    )
+    error_message = "bootstrap must output invoke service account"
+  }
+
+  assert {
+    condition = contains(
+      keys(output.github_environment_variables),
       "VERTEX_DEPLOY_SERVICE_ACCOUNT",
     )
     error_message = "bootstrap must output deploy service account"

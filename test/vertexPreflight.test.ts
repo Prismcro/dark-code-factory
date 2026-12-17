@@ -7,12 +7,13 @@ import {
   wrongEnvironmentKeys,
 } from "../src/vertex/env.ts"
 
-test("deployBootstrapOnly_hasNoErrors_whenFourKeysSet", () => {
+test("deployBootstrapOnly_hasNoErrors_whenBootstrapKeysSet", () => {
   const env = {
     VERTEX_PROJECT_ID: "proj-dev",
-    VERTEX_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/gh",
+    VERTEX_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/gh-deploy",
     VERTEX_DEPLOY_SERVICE_ACCOUNT: "dcf-vertex-deploy@proj-dev.iam.gserviceaccount.com",
     VERTEX_STATE_BUCKET: "dcf-vertex-dev-state",
+    VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@proj-dev.iam.gserviceaccount.com",
   }
   assert.deepEqual(checkVertexEnv("deploy", "dev", env), [])
 })
@@ -26,6 +27,7 @@ test("missingBlankUnset_listsEveryBadKey", () => {
     VERTEX_STATE_BUCKET: "bucket",
     VERTEX_RESPONSES_BASE_URL: "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/openai/v1",
     VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@p.iam.gserviceaccount.com",
+    VERTEX_INVOKE_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
     DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
     DCF_DEMO_REVIEWER_MODEL: "gpt-6.2-sol",
     DCF_DEMO_PROVIDER: "vertex",

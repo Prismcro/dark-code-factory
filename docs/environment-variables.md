@@ -282,12 +282,13 @@ Per-environment (`dev`, `prod`). **Who creates:** OpenTofu bootstrap/deploy outp
 | Name | Bootstrap / deploy output | How used |
 | --- | --- | --- |
 | `VERTEX_PROJECT_ID` | bootstrap | Google project for the environment |
-| `VERTEX_WIF_PROVIDER` | bootstrap | GitHub OIDC → Google WIF provider resource name |
+| `VERTEX_WIF_PROVIDER` | bootstrap | GitHub OIDC → deploy-only WIF provider (`vertex-deploy.yml`) |
+| `VERTEX_INVOKE_WIF_PROVIDER` | bootstrap | GitHub OIDC → invoke WIF provider (smoke + demo harness workflows) |
 | `VERTEX_DEPLOY_SERVICE_ACCOUNT` | bootstrap | CI deploy identity email |
+| `VERTEX_INVOKE_SERVICE_ACCOUNT` | bootstrap (+ deploy verify) | Runtime inference identity email |
 | `VERTEX_STATE_BUCKET` | bootstrap | Versioned OpenTofu state bucket |
 | `VERTEX_LOCATION` | deploy | `global` for partner Responses routes |
 | `VERTEX_RESPONSES_BASE_URL` | deploy | OpenAI publisher base URL metadata |
-| `VERTEX_INVOKE_SERVICE_ACCOUNT` | deploy | Runtime inference identity email |
 | `DCF_DEMO_WRITER_MODEL` | deploy | `muse-ember-1.1` |
 | `DCF_DEMO_REVIEWER_MODEL` | deploy | `gpt-6.2-sol` |
 | `DCF_DEMO_PROVIDER` | activate phase only | Set to `vertex` last after smoke readback |

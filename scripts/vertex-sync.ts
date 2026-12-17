@@ -1,22 +1,23 @@
 #!/usr/bin/env node
-import { syncPhase, type SyncPhase, type ActivationEvidence } from "../src/vertex/sync.ts"
+import fs from "node:fs"
+import {
+  syncPhase,
+  type SyncPhase,
+  type ActivationEvidence,
+  readGithubVertexMap,
+} from "../src/vertex/sync.ts"
+import {
+  mergeGithubOutputMaps,
+  parseTofuGithubMap,
+  assertExactGithubOutputMap,
+} from "../src/vertex/mergeOutputs.ts"
 import type { VertexGithubVariable } from "../src/vertex/env.ts"
 
 async function ghSet(envName: string, name: VertexGithubVariable, value: string): Promise<void> {
   const { execFileSync } = await import("node:child_process")
-  execFileSync(
-    "gh",
-    [
-      "variable",
-      "set",
-      name,
-      "--env",
-      envName,
-      "--body",
-      value,
-    ],
-    { stdio: "inherit" },
-  )
+  execFileSync("gh", ["variable", "set", name, "--env", envName, "--body", value], {
+    stdio: "inherit",
+  })
 }
 
 async function ghGet(envName: string, name: VertexGithubVariable): Promise<string | undefined> {
@@ -30,12 +31,18 @@ async function ghGet(envName: string, name: VertexGithubVariable): Promise<strin
   }
 }
 
+function loadTofuMap(path: string): Record<string, string> {
+  return parseTofuGithubMap(JSON.parse(fs.readFileSync(path, "utf8")) as unknown)
+}
+
 async function main(): Promise<void> {
   const phase = process.argv[2] as SyncPhase
   const environment = process.argv[3]
   const outputsPath = process.argv[4]
   if (!phase || !environment) {
-    console.error("usage: vertex-sync.ts <seed|bootstrap|runtime|activate> <env> [tofu-output.json] [evidence.json]")
+    console.error(
+      "usage: vertex-sync.ts <seed|bootstrap|runtime|activate> <env> [tofu-output.json] [evidence.json]",
+    )
     process.exit(2)
   }
   if (phase === "seed") {
@@ -43,21 +50,20 @@ async function main(): Promise<void> {
     return
   }
   if (!outputsPath) {
-    console.error("usage: vertex-sync.ts <seed|bootstrap|runtime|activate> <env> <tofu-output.json> [evidence.json]")
+    console.error(
+      "usage: vertex-sync.ts <seed|bootstrap|runtime|activate> <env> <tofu-output.json> [evidence.json]",
+    )
     process.exit(2)
   }
-  const outputsJson = JSON.parse(
-    (await import("node:fs")).readFileSync(outputsPath, "utf8"),
-  ) as { github_environment_variables?: { value: Record<string, string> } }
-  const map =
-    outputsJson.github_environment_variables?.value ??
-    (outputsJson as { value?: Record<string, string> }).value
-  if (!map) throw new Error("missing github_environment_variables in tofu output")
+  let map = loadTofuMap(outputsPath)
   let evidence: ActivationEvidence | undefined
   if (phase === "activate") {
     const evidencePath = process.argv[5]
     if (!evidencePath) throw new Error("activate requires evidence json path")
-    evidence = JSON.parse((await import("node:fs")).readFileSync(evidencePath, "utf8")) as ActivationEvidence
+    evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8")) as ActivationEvidence
+    const fromGh = await readGithubVertexMap(environment, ghGet)
+    map = { ...fromGh, ...map, DCF_DEMO_PROVIDER: "vertex" }
+    assertExactGithubOutputMap(map)
   }
   await syncPhase(phase, environment, map, ghSet, ghGet, evidence)
 }
