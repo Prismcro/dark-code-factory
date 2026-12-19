@@ -175,13 +175,13 @@ the registry row. Use a disposable board and repo, not board 103.
 | `PILOT_TEST_DB_URL` | Disposable local Postgres database URL, used for migration/integration tests. Omit for the lightweight test run. Never use a shared database for these tests. |
 
 Apply the committed intake migration before seeding. To verify the SQL against
-a fresh disposable database: `psql "$PILOT_TEST_DB_URL" -v ON_ERROR_STOP=1 -f infra/migrations/001_pilot_intake.sql`, then
+a fresh disposable database: `psql "$PILOT_TEST_DB_URL" -v ON_ERROR_STOP=1 -f infra/migrations/001_pilot_intake.sql -f infra/migrations/002_pilot_build.sql`, then
 `node --experimental-strip-types --test test/pilot-run-store.test.ts`.
 
 The Worker bundle comes from `npm run build:pilot-worker` before `tofu apply`.
 `TF_VAR_pilot_config` becomes the non-secret `PILOT_CONFIG` binding. It is empty
 by default. Set `enabled` to `"true"` only after F4 and the pilot preflight.
-Set `boardId`, `workspaceId`, `ready`, `inProgress`, `escalated`, `prOpen`, and
+Set `boardId`, `workspaceId`, `ready`, `inProgress`, `escalated`, `prOpen`, `architecture`, and
 `actorId` from the ShopUp pilot board and factory account, `owner` and
 `factoryRepo` from GitHub, and optionally `shopUpOrigin` from the ShopUp service.
 `factoryBranch` is the actual default branch on GitHub and `oidcAudience` is the

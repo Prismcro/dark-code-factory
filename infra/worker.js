@@ -1,19 +1,21 @@
 import { createActions, createDispatchCoordinator, createGitHubApp } from "../src/pilot/actions.ts"
 import { createIntake } from "../src/pilot/intake.ts"
+import { createPullRecovery } from "../src/pilot/pull-recovery.ts"
 import { createOidcVerifier, createRunApi } from "../src/pilot/run-api.ts"
 import { createRunStore, createSupabase } from "../src/pilot/run-store.ts"
 import { createShopUp } from "../src/pilot/shopup.ts"
 import { createSnapshotStorage, createSnapshotter } from "../src/pilot/snapshot.ts"
+import { createSweep } from "../src/pilot/sweep.ts"
 
 const notFound = () => new Response(null, { status: 404 })
 
 function dependencies(env) {
   const config = JSON.parse(env.PILOT_CONFIG ?? "{}")
   if (config.enabled !== "true") return null
-  for (const key of ["boardId", "workspaceId", "ready", "inProgress", "escalated", "prOpen", "actorId"]) {
+  for (const key of ["boardId", "workspaceId", "ready", "inProgress", "escalated", "prOpen", "architecture", "actorId"]) {
     if (typeof config[key] !== "string" || !/^[1-9]\d*$/.test(config[key])) throw new Error(`Invalid pilot config: ${key}`)
   }
-  if (new Set([config.ready, config.inProgress, config.escalated, config.prOpen]).size !== 4 ||
+  if (new Set([config.ready, config.inProgress, config.escalated, config.prOpen, config.architecture]).size !== 5 ||
       config.boardId === "103" || !/^[\w.-]+$/.test(config.owner) ||
       !/^[\w.-]+\/[\w.-]+$/.test(config.factoryRepo) || !config.factoryRepo.startsWith(`${config.owner}/`)) {
     throw new Error("Invalid pilot board or factory config")
@@ -56,9 +58,10 @@ export function makeWorker(connect) {
     async scheduled(_event, env) {
       const current = runtime(env)
       if (!current) return
-      await current.intake.discoverReady()
-      await current.intake.sweepIntake()
-      await current.connection.sweep?.()
+      const results = await Promise.allSettled([
+        current.intake.discoverReady(), current.intake.sweepIntake(), current.connection.sweep?.(),
+      ])
+      if (results.some((result) => result.status === "rejected")) throw new Error("Pilot scheduled operation requires inspection")
     },
     async queue(batch, env) {
       const current = runtime(env)
@@ -90,6 +93,7 @@ export function connectPilot(env, deps) {
   })
   const actions = createActions({ ...settings, github })
   const coordinator = createDispatchCoordinator(settings, store, actions)
+  const recovery = createPullRecovery(github, settings.appActorId)
   return {
     base: actions.base,
     dispatch: coordinator.dispatch,
@@ -102,8 +106,37 @@ export function connectPilot(env, deps) {
         return (await shop.findTask(intent.boardId, intent.taskId))?.statusId ?? null
       },
       mint: github.mint, revoke: github.revoke, readSnapshot: storage.get,
+      previousPull: store.previousPull, appActorId: settings.appActorId,
+    }),
+    sweep: createSweep({
+      config,
+      rows: () => store.staleRuns(config.boardId, new Date(),
+        ["DISPATCHED", "CODE_GEN", "DYNAMIC_ENV", "TEST", "HOLDOUT", "CODE_REVIEW", "VERIFY", "PUBLISH"]),
+      lease: store.takeLease,
+      hold: (row) => store.rpc("pilot_hold_finishing", {
+        p_run: row.id, p_fence: row.fence, p_expected: row.state, p_seq: row.data.seq ?? 0,
+      }),
+      update: (row, next, patch) => store.advanceOwned(row, row.state, next, patch),
+      cancel: actions.cancel,
+      async actionsStatus(id) { return (await actions.run(id)).status ?? "unknown" },
+      async revoke(row) {
+        for (const credential of await store.listJobTokens(row.id)) {
+          if (Date.parse(credential.expires_at) > Date.now()) await github.revoke(credential.token)
+        }
+        await store.clearJobTokens(row.id)
+      },
+      findTask: shop.findTask,
+      setStatus: (intent) => shop.setStatus(intent),
+      observeTransition: shop.observeTransition,
+      findComment: shop.findComment,
+      addComment: shop.addComment,
+      ...recovery,
+      architectureReturns: store.architectureReturns,
+      recordArchitectureReturn: (row, category) => store.rpc("pilot_architecture_return", {
+        p_run: row.id, p_fence: row.fence, p_category: category,
+      }),
     }),
   }
 }
 
-export default makeWorker()
+export default makeWorker(connectPilot)

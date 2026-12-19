@@ -5,10 +5,11 @@ import { join } from "node:path"
 import type { RunBlock } from "../registry/types.ts"
 import type { CandidateIdentity } from "./run-api.ts"
 import type { RunState } from "./run-store.ts"
+import type { PullRecord } from "./sweep.ts"
 
 export type JobAccess = {
   token: string; repo: string; taskId: string; baseBranch: string; baseSha: string; run: RunBlock
-  tokens: number; tokenCap: number; candidate: CandidateIdentity | null
+  tokens: number; tokenCap: number; candidate: CandidateIdentity | null; priorPr: PullRecord | null
 }
 
 export function required(name: string): string {

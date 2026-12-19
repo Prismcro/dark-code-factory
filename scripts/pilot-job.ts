@@ -14,6 +14,7 @@ import { branchName, checkoutTarget, digestBundle, exportTree, git, makeJobClien
 import { checkPaths } from "../src/pilot/path-gate.ts"
 import { publishCandidate } from "../src/pilot/publish.ts"
 import type { PilotPull } from "../src/pilot/publish.ts"
+import { orphanMarker } from "../src/pilot/pull-recovery.ts"
 import { sameCandidate } from "../src/pilot/run-api.ts"
 import type { CandidateIdentity } from "../src/pilot/run-api.ts"
 import { withPilotTarget } from "../src/pilot/target-runtime.ts"
@@ -226,6 +227,7 @@ async function publish(runId: string, dir: string, root: string) {
       if (pr.head.repo?.full_name !== access.repo) throw new Error("Pilot PR belongs to an unrelated head repo")
       return { number: pr.number, url: pr.html_url, state: pr.state, branch: pr.head.ref, base: pr.base.ref, headSha: pr.head.sha }
     }
+    let replacedNumber: number | null = null
     const result = await publishCandidate({
       actual: identity, verified: access.candidate!, branch, base: access.baseBranch, architecture: decode(architecture), checks: access.run.checks,
     }, {
@@ -241,11 +243,26 @@ async function publish(runId: string, dir: string, root: string) {
         if (results.length > 1) throw new Error("Ambiguous publish pull request")
         return results[0] ? pull(results[0]) : null
       },
+      async beforeOpen() {
+        const prior = access.priorPr
+        if (!prior) return
+        const earlier = pull(await github(`/pulls/${prior.number}`) as RawPull)
+        if (earlier.url !== prior.url || earlier.headSha !== prior.headSha) throw new Error("Prior PR no longer matches the recorded handoff")
+        if (earlier.state !== "open") return
+        await github(`/issues/${prior.number}/comments`, "POST", {
+          body: `Replaced by factory branch https://github.com/${access.repo}/tree/${branch}\n\n${orphanMarker(runId)}`,
+        })
+        await github(`/pulls/${prior.number}`, "PATCH", { state: "closed" })
+        replacedNumber = prior.number
+      },
       async openPullRequest() {
         return pull(await github("/pulls", "POST", {
           title: `ShopUp task ${access.taskId}`, body: `Factory run: ${runId}\nVerified commit: ${identity.headSha}`,
           head: branch, base: access.baseBranch, draft: false,
         }) as RawPull)
+      },
+      async afterOpen(pr) {
+        if (replacedNumber) await github(`/issues/${replacedNumber}/comments`, "POST", { body: `Replacement PR: ${pr.url}` })
       },
     })
     await worker.publishOutcome({ headSha: result.headSha, prUrl: result.url, prNumber: result.number })
