@@ -18,6 +18,16 @@ import { applyUnifiedDiff } from "../src/demo/applyDiff.ts"
 import { parseIssueBody } from "../src/demo/parseIssue.ts"
 import { branchName, newRunId } from "../src/demo/runId.ts"
 import { pickTestCommand } from "../src/demo/cmdAllowlist.ts"
+import {
+  assertLiveVertexReady,
+  factoryRepoGuard,
+  resolveHarnessLiveMode,
+} from "../src/demo/liveIntent.ts"
+import { checkVertexEnv } from "../src/vertex/env.ts"
+import {
+  runTargetTestsInSandbox,
+  runTargetTestsOnHost,
+} from "../src/demo/targetSandbox.ts"
 
 function gh(args: string[], token: string, cwd?: string): string {
   return execFileSync("gh", args, {
@@ -117,18 +127,44 @@ async function waitForForeignApprove(opts: {
 
 async function main() {
   const issueNumber = Number(process.env.ISSUE_NUMBER)
-  const issueBody = process.env.ISSUE_BODY ?? ""
+  const issueBody =
+    process.env.ISSUE_BODY ??
+    (process.env.ISSUE_BODY_FILE
+      ? fs.readFileSync(process.env.ISSUE_BODY_FILE, "utf8")
+      : "")
   const targetRepo = process.env.DCF_DEMO_TARGET_REPO
   const factory = process.env.GITHUB_REPOSITORY
   if (!issueNumber || !targetRepo || !factory) {
     throw new Error("ISSUE_NUMBER, DCF_DEMO_TARGET_REPO, GITHUB_REPOSITORY required")
   }
-  if (targetRepo === factory) {
+  try {
+    factoryRepoGuard(factory, targetRepo)
+  } catch (e) {
     commentFactoryIssue(
       String(issueNumber),
-      "Demo harness refused: target repo must not be the factory repository.",
+      e instanceof Error ? e.message : String(e),
     )
     process.exit(1)
+  }
+
+  const liveMode = resolveHarnessLiveMode()
+  const liveEnvironment = liveMode === "live-prod" ? "prod" : "dev"
+  const runHarnessTests = (worktree: string, cmds: string[]) => {
+    const command = pickTestCommand(cmds)
+    if (liveMode !== "offline") return runTargetTestsInSandbox(worktree, command)
+    return runTargetTestsOnHost(worktree, command)
+  }
+  if (liveMode !== "offline") {
+    try {
+      const invalid = checkVertexEnv("live", liveEnvironment, process.env)
+      assertLiveVertexReady(liveMode, invalid, liveEnvironment)
+    } catch (e) {
+      commentFactoryIssue(
+        String(issueNumber),
+        e instanceof Error ? e.message : String(e),
+      )
+      process.exit(1)
+    }
   }
 
   const parsed = parseIssueBody(issueBody)
@@ -164,15 +200,14 @@ async function main() {
 
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "dcf-target-"))
   try {
-    execFileSync(
-      "git",
-      ["clone", `https://x-access-token:${tTok}@github.com/${targetRepo}.git`, work],
-      { stdio: "pipe" },
-    )
-  } catch (e) {
+    execFileSync("gh", ["repo", "clone", targetRepo, work], {
+      stdio: "pipe",
+      env: { ...process.env, GH_TOKEN: tTok, GITHUB_TOKEN: tTok },
+    })
+  } catch {
     commentFactoryIssue(
       String(issueNumber),
-      `Demo harness: could not clone target \`${targetRepo}\` (create it and install the token).\n${e instanceof Error ? e.message : String(e)}\nActions: ${actionsUrl}`,
+      `Demo harness: could not clone target \`${targetRepo}\` (create the repo and install \`DCF_DEMO_TARGET_TOKEN\` with contents access).\nActions: ${actionsUrl}`,
     )
     process.exit(1)
   }
@@ -183,6 +218,7 @@ async function main() {
     worktree: work,
     maxRounds: 3,
     model: writerModel,
+    runTests: runHarnessTests,
   })
   if (!written.ok) {
     commentFactoryIssue(
@@ -369,21 +405,9 @@ async function main() {
         const applied = applyUnifiedDiff(work, d, parsed.allowedPaths)
         if (!applied.ok) return applied
       }
-      const testCmd = pickTestCommand(parsed.cmds)
-      try {
-        lastTestOutput = execFileSync("bash", ["-lc", testCmd], {
-          cwd: work,
-          encoding: "utf8",
-          env: {
-            PATH: process.env.PATH ?? "",
-            HOME: process.env.HOME ?? "",
-            TMPDIR: process.env.TMPDIR ?? "/tmp",
-            NODE_ENV: "test",
-          },
-        })
-      } catch (e) {
-        const err = e as { stdout?: string; stderr?: string }
-        lastTestOutput = `${err.stdout ?? ""}${err.stderr ?? ""}`
+      const testResult = runHarnessTests(work, parsed.cmds)
+      lastTestOutput = testResult.output
+      if (!testResult.ok) {
         return { ok: false, reason: "rework tests failed" }
       }
       execFileSync("git", ["add", "-A"], { cwd: work })

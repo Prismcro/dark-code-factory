@@ -64,6 +64,10 @@ export function applyUnifiedDiff(
     if (!pathAllowed(f, allowedPaths)) {
       return { ok: false, reason: `path not allowed: ${f}` }
     }
+    const abs = path.join(root, f)
+    if (fs.existsSync(abs) && fs.lstatSync(abs).isSymbolicLink()) {
+      return { ok: false, reason: `refused symlink target: ${f}` }
+    }
   }
   const patchFile = path.join(os.tmpdir(), `dcf-patch-${process.pid}-${Date.now()}.diff`)
   try {

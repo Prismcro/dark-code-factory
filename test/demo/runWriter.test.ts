@@ -37,3 +37,36 @@ cmd: npm test
   assert.equal(r.ok, true)
   assert.ok(fs.existsSync(path.join(root, "src", "dcf_stub.js")))
 })
+
+test("runWriterOnce_managed_usesInjectedDeps", async () => {
+  const root = tempGit()
+  const body = `### In plain words
+**Problem:** x
+**Solution:** y
+**Done when:** tests pass
+
+Allowed paths: src/**
+
+cmd: npm test
+`
+  let completeCalls = 0
+  let testCalls = 0
+  const r = await runWriterOnce({
+    issueBody: body,
+    worktree: root,
+    maxRounds: 1,
+    completeFn: async () => {
+      completeCalls++
+      return {
+        text: "```diff\n--- /dev/null\n+++ b/src/injected.js\n@@ -0,0 +1 @@\n+export const x = 1\n```",
+      }
+    },
+    runTests: () => {
+      testCalls++
+      return { ok: true, output: "" }
+    },
+  })
+  assert.equal(r.ok, true)
+  assert.equal(completeCalls, 1)
+  assert.equal(testCalls, 1)
+})

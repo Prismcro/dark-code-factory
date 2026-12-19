@@ -14,10 +14,12 @@ jobs:
       (github.event.action == 'labeled' && github.event.label.name == 'ready-for-agent') ||
       (github.event.action == 'opened' && contains(join(github.event.issue.labels.*.name, ','), 'ready-for-agent'))
     runs-on: ubuntu-latest
+    environment: dev
     permissions:
       contents: read
       issues: write
       pull-requests: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +27,33 @@ jobs:
           node-version: "22"
       - name: Install deps
         run: npm ci || npm install
+      - name: Export environment bindings for preflight
+        env:
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+        run: node --experimental-strip-types scripts/vertex-export-bindings.ts dev >> "$GITHUB_ENV"
+      - name: Preflight live Vertex configuration
+        env:
+          VERTEX_ENVIRONMENT: dev
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_WIF_PROVIDER: ${{ vars.VERTEX_WIF_PROVIDER }}
+          VERTEX_INVOKE_WIF_PROVIDER: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+          VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
+          VERTEX_RESPONSES_BASE_URL: ${{ vars.VERTEX_RESPONSES_BASE_URL }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          DCF_DEMO_PROVIDER: ${{ vars.DCF_DEMO_PROVIDER }}
+          DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+          DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
+        run: node --experimental-strip-types scripts/vertex-preflight.ts --stage live --environment dev
+      - uses: google-github-actions/auth@v2
+        if: vars.DCF_DEMO_PROVIDER == 'vertex'
+        with:
+          workload_identity_provider: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
+          service_account: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
       - name: Run demo harness
         env:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -39,6 +68,14 @@ jobs:
           DCF_DEMO_MODEL: ${{ vars.DCF_DEMO_MODEL }}
           DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
           DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
+          VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
+          VERTEX_RESPONSES_BASE_URL: ${{ vars.VERTEX_RESPONSES_BASE_URL }}
+          VERTEX_INVOKE_WIF_PROVIDER: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
+          VERTEX_DEPLOY_SERVICE_ACCOUNT: ${{ vars.VERTEX_DEPLOY_SERVICE_ACCOUNT }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          VERTEX_STATE_BUCKET: ${{ vars.VERTEX_STATE_BUCKET }}
+          GITHUB_EVENT_NAME: issues
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: node --experimental-strip-types scripts/demo-harness.ts

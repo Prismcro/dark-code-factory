@@ -1,0 +1,42 @@
+mock_provider "google" {}
+
+run "deploy_policy_from_models_file" {
+  command = plan
+
+  variables {
+    project_id                   = "proj-dev"
+    environment                  = "dev"
+    invoke_service_account_email = "invoke@proj-dev.iam.gserviceaccount.com"
+  }
+
+  assert {
+    condition     = length(output.policy_predict_values) == 2
+    error_message = "policy must include both allowlisted models"
+  }
+
+  assert {
+    condition = contains(
+      output.policy_predict_values,
+      "publishers/meta/models/muse-ember-1.1:predict",
+    )
+    error_message = "meta muse policy entry missing"
+  }
+
+  assert {
+    condition = contains(
+      output.policy_predict_values,
+      "publishers/openai/models/gpt-6.2-sol:predict",
+    )
+    error_message = "openai sol policy entry missing"
+  }
+
+  assert {
+    condition     = output.github_environment_variables["DCF_DEMO_WRITER_MODEL"] == "muse-ember-1.1"
+    error_message = "writer model from environment config"
+  }
+
+  assert {
+    condition     = output.github_environment_variables["DCF_DEMO_PROVIDER"] == "UNSET"
+    error_message = "provider stays unset until activation sync"
+  }
+}

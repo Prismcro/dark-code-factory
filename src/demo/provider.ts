@@ -10,6 +10,9 @@ export type CompleteResult = { text: string; usage?: unknown }
 
 // Unique path so re-running stub smoke against a seeded target does not collide
 // with a leftover src/hello.js from an earlier demo.
+import { createVertexCompletion } from "./vertexProvider.ts"
+import { loadVertexModels } from "../vertex/inventory.ts"
+
 export type DemoModelRole = "writer" | "reviewer"
 
 /** Cheapest current Haiku (writer default when Anthropic and no env override). */
@@ -53,6 +56,15 @@ export function resolveDemoModel(role: DemoModelRole): string {
       return role === "writer" ? DEFAULT_ANTHROPIC_WRITER_MODEL : DEFAULT_ANTHROPIC_REVIEWER_MODEL
     case "openai":
       return DEFAULT_OPENAI_MODEL
+    case "vertex": {
+      const roleVar =
+        role === "writer"
+          ? process.env.DCF_DEMO_WRITER_MODEL
+          : process.env.DCF_DEMO_REVIEWER_MODEL
+      const picked = roleVar?.trim()
+      if (picked) return picked
+      return role === "writer" ? "muse-ember-1.1" : "gpt-6.2-sol"
+    }
     default:
       throw new Error(`unknown DCF_DEMO_PROVIDER: ${provider}`)
   }
@@ -74,9 +86,30 @@ export async function complete(req: CompleteRequest): Promise<CompleteResult> {
       return completeAnthropic(req)
     case "openai":
       return completeOpenAI(req)
+    case "vertex":
+      return completeVertex(req)
     default:
       throw new Error(`unknown DCF_DEMO_PROVIDER: ${provider}`)
   }
+}
+
+async function completeVertex(req: CompleteRequest): Promise<CompleteResult> {
+  const environment = process.env.GITHUB_ENVIRONMENT ?? process.env.VERTEX_ENVIRONMENT ?? "dev"
+  const projectId = process.env.VERTEX_PROJECT_ID?.trim()
+  if (!projectId) {
+    throw new Error(`Vertex inference requires VERTEX_PROJECT_ID (${environment})`)
+  }
+  const getToken = async () => {
+    const { execFileSync } = await import("node:child_process")
+    return execFileSync("gcloud", ["auth", "print-access-token"], {
+      encoding: "utf8",
+    }).trim()
+  }
+  const vertexComplete = createVertexCompletion(
+    { environment, projectId, models: loadVertexModels().models },
+    getToken,
+  )
+  return vertexComplete(req)
 }
 
 async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> {

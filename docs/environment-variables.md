@@ -275,13 +275,35 @@ All eight non-secret variables in §4 were created. No Actions secrets.
 
 ---
 
+## Vertex AI (GitHub environment variables)
+
+Per-environment (`dev`, `prod`). **Who creates:** OpenTofu bootstrap/deploy outputs, synced by `scripts/vertex-sync.ts`. **No** Vertex secrets in GitHub Actions. **How:** `vertex-preflight.ts` fails jobs before cloud calls when any required value is missing, blank, or `UNSET`.
+
+| Name | Bootstrap / deploy output | How used |
+| --- | --- | --- |
+| `VERTEX_PROJECT_ID` | bootstrap | Google project for the environment |
+| `VERTEX_WIF_PROVIDER` | bootstrap | GitHub OIDC → deploy-only WIF provider (`vertex-deploy.yml`) |
+| `VERTEX_INVOKE_WIF_PROVIDER` | bootstrap | GitHub OIDC → invoke WIF provider (smoke + demo harness workflows) |
+| `VERTEX_DEPLOY_SERVICE_ACCOUNT` | bootstrap | CI deploy identity email |
+| `VERTEX_INVOKE_SERVICE_ACCOUNT` | bootstrap (+ deploy verify) | Runtime inference identity email |
+| `VERTEX_STATE_BUCKET` | bootstrap | Versioned OpenTofu state bucket |
+| `VERTEX_LOCATION` | deploy | `global` for partner Responses routes |
+| `VERTEX_RESPONSES_BASE_URL` | deploy | OpenAI publisher base URL metadata |
+| `DCF_DEMO_WRITER_MODEL` | deploy | `muse-ember-1.1` |
+| `DCF_DEMO_REVIEWER_MODEL` | deploy | `gpt-6.2-sol` |
+| `DCF_DEMO_PROVIDER` | activate phase only | Set to `vertex` last after smoke readback |
+
+Runbook: [docs/vertex-ai-bootstrap.md](vertex-ai-bootstrap.md).
+
+---
+
 ## Demo harness (issue → PR on `dcf-demo-target`)
 
 Side demonstrator; not ShopUp claim. Spec: `docs/superpowers/specs/2026-12-15-issue-driven-demo-harness-design.md`.
 
 | Name | Where | How used |
 | --- | --- | --- |
-| `DCF_DEMO_PROVIDER` | Actions env / local | `stub` \| `anthropic` \| `openai` |
+| `DCF_DEMO_PROVIDER` | Actions env / local | `stub` \| `anthropic` \| `openai` \| `vertex` (live issue runs require `vertex`) |
 | `DCF_DEMO_WRITER_MODEL` | Actions var / local | Writer + rework model id (Anthropic default `claude-haiku-5-5`) |
 | `DCF_DEMO_REVIEWER_MODEL` | Actions var / local | Reviewer model id (Anthropic default `claude-sonnet-5-5`) |
 | `DCF_DEMO_MODEL` | Actions var / local | Shared fallback when a role var is unset |

@@ -1,0 +1,18 @@
+{
+  "factory_repository": "Prismcro/dark-code-factory",
+  "trusted_ref_prefixes": ["refs/heads/feature/", "refs/heads/main"],
+  "environments": {
+    "dev": {
+      "github_environment": "dev",
+      "vertex_location": "global",
+      "writer_model": "muse-ember-1.1",
+      "reviewer_model": "gpt-6.2-sol"
+    },
+    "prod": {
+      "github_environment": "prod",
+      "vertex_location": "global",
+      "writer_model": "muse-ember-1.1",
+      "reviewer_model": "gpt-6.2-sol"
+    }
+  }
+}
