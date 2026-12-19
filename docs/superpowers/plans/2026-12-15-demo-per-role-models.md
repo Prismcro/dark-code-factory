@@ -1,5 +1,7 @@
 # Demo per-role models Implementation Plan
 
+**Superseded 2026-12-19** for issue-driven live runs; per-role model vars remain for Vertex smoke.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Close the live demo cycle with Anthropic wired and separate writer/reviewer model ids.

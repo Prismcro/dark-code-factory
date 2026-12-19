@@ -142,6 +142,25 @@ test("vertex_cli_rejects_retired_activate_and_live", () => {
   assert.match(live.stderr, /unknown vertex stage|usage:/i)
 })
 
+test("active_guidance_is_shopup_only", () => {
+  const agents = readText("AGENTS.md")
+  assert.match(agents, /ShopUp only/)
+  assert.match(agents, /reports\/shopup-first-build-gap-analysis\.md/)
+  const tracker = readText("docs/agents/issue-tracker.md")
+  assert.match(tracker, /board.*103|103/)
+  assert.match(tracker, /Triage: ready-for-agent/)
+  assert.match(tracker, /Ready to Build/)
+  assert.doesNotMatch(tracker, /gh issue list/)
+  const triage = readText("docs/agents/triage-labels.md")
+  assert.match(triage, /Triage: ready-for-agent/)
+  assert.match(triage, /Ready to Build/)
+  const readme = readText("README.md")
+  assert.match(readme, /reports\/shopup-first-build-gap-analysis\.md/)
+  const demo = readText("docs/demo-target.md")
+  assert.match(demo, /reports\/shopup-first-build-gap-analysis\.md/)
+  assert.match(readText("reports/shopup-first-build-gap-analysis.md"), /Milestone/)
+})
+
 test("vertex_invoke_trust_allows_only_smoke_workflow", () => {
   const bootstrap = readText("infra/vertex/bootstrap/main.tf")
   assert.match(bootstrap, /vertex-smoke\.yml@/)

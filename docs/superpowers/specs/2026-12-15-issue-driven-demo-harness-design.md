@@ -2,7 +2,7 @@
 
 Date: 2026-12-15
 
-Status: approved
+Status: **superseded 2026-12-19** — harness removed; [2026-12-19-shopup-only-factory-design.md](2026-12-19-shopup-only-factory-design.md).
 
 Parent control plane: [2026-10-25-dcf-control-plane-design.md](2026-10-25-dcf-control-plane-design.md) (approved). Narrow trial (agent queue): [2026-12-15-github-issues-narrow-trial-design.md](2026-12-15-github-issues-narrow-trial-design.md). Claim loop (product path): [2026-11-16-claim-loop-design.md](2026-11-16-claim-loop-design.md). If this file and the parent disagree on **product** ShopUp intake, the parent wins. This harness is a **side demonstrator**, not a replacement for G1/N2/N5.
 

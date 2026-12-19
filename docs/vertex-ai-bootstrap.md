@@ -18,24 +18,24 @@ To turn cloud policy on later (Workspace / org-backed project): `TF_VAR_enable_v
 ## Order
 
 1. Create GitHub environments `dev` and `prod` on the factory repo.
-2. Seed placeholders: `node --experimental-strip-types scripts/vertex-sync.ts seed dev`
+2. Seed placeholders: `node --experimental-strip-types scripts/vertex-sync.ts seed dev` (repeat for `prod`).
 3. Bootstrap trust and state (operator credentials): `tofu -chdir=infra/vertex/bootstrap apply` with `TF_VAR_project_id`, `TF_VAR_environment`, `TF_VAR_factory_repository`.
-4. Sync bootstrap outputs: `scripts/vertex-sync.ts bootstrap <env> <bootstrap-output.json>`.
-5. Run **vertex-deploy** workflow (dispatch) for the environment; download artifact; sync runtime outputs.
-6. Run **vertex-smoke** workflow; record run id as activation evidence.
-7. Activate provider last: `scripts/vertex-sync.ts activate <env> <combined-output.json> <evidence.json>`.
+4. Sync bootstrap outputs: `node --experimental-strip-types scripts/vertex-sync.ts bootstrap <env> <bootstrap-output.json>`.
+5. Run **vertex-deploy** workflow (dispatch) for the environment; download artifact; `vertex-sync.ts runtime <env> <deploy-output.json>`.
+6. Run **vertex-smoke** workflow to validate invoke WIF + writer smoke on the synthetic target.
+
+There is **no** `activate` phase or `DCF_DEMO_PROVIDER` GitHub variable after the 2026-12-19 ShopUp-only rollback. Invoke trust admits only `vertex-smoke.yml` (deploy admits `vertex-deploy.yml`).
 
 ## Live verification gates
 
-- Do not enable issue-driven live runs until `DCF_DEMO_PROVIDER=vertex` is published **after** smoke readback.
-- Live GCP writer smoke has **not** been executed in CI from this branch without operator projects; record Actions URL here when complete:
+| Environment | Bootstrap apply | Deploy apply | Smoke run |
+| --- | --- | --- | --- |
+| dev | pending operator | pending | pending |
+| prod | pending | pending | pending |
 
-| Environment | Bootstrap apply | Deploy apply | Smoke run | Issue harness live |
-| --- | --- | --- | --- | --- |
-| dev | pending operator | pending | pending | pending |
-| prod | pending | pending | pending | pending |
+Record Actions URLs when complete.
 
 ## Recovery
 
 - Bootstrap and deploy use separate state buckets (from bootstrap output `VERTEX_STATE_BUCKET`).
-- Re-run sync phases; `activate` refuses stale evidence or readback mismatch.
+- Re-run `bootstrap` / `runtime` sync phases after output changes; `seed` preserves existing non-placeholder values.
