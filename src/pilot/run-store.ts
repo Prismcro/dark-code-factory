@@ -62,6 +62,24 @@ export function createRunStore(request: ReturnType<typeof createSupabase>) {
     async getRun(runId: string): Promise<RunRow | null> {
       return (await table<RunRow>("pilot_runs", new URLSearchParams({ id: `eq.${runId}` })))[0] ?? null
     },
+    async previousPull(taskId: string): Promise<{ number: number; url: string; headSha: string } | null> {
+      const rows = await table<RunRow>("pilot_runs", new URLSearchParams({
+        task_id: `eq.${taskId}`, state: "eq.PR_OPEN", order: "created_at.desc", limit: "1",
+      }))
+      const prior = rows[0]?.data
+      return typeof prior?.prNumber === "number" && typeof prior.prUrl === "string" && typeof prior.headSha === "string"
+        ? { number: prior.prNumber, url: prior.prUrl, headSha: prior.headSha } : null
+    },
+    async architectureReturns(taskId: string): Promise<number> {
+      const [row] = await table<{ architecture_returns: number }>("pilot_tickets", new URLSearchParams({ task_id: `eq.${taskId}` }))
+      return row?.architecture_returns ?? 0
+    },
+    listJobTokens(runId: string) {
+      return table<{ token: string; expires_at: string }>("pilot_job_tokens", new URLSearchParams({ run_id: `eq.${runId}` }))
+    },
+    async clearJobTokens(runId: string) {
+      await request(`/rest/v1/pilot_job_tokens?${new URLSearchParams({ run_id: `eq.${runId}` })}`, { method: "DELETE" })
+    },
     async activeRun(taskId: string): Promise<RunRow | null> {
       return (await table<RunRow>("pilot_runs", new URLSearchParams({
         task_id: `eq.${taskId}`, state: "in.(CLAIMED,DISPATCHED,CODE_GEN,DYNAMIC_ENV,TEST,HOLDOUT,CODE_REVIEW,VERIFY,PUBLISH)",

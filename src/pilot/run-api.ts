@@ -2,6 +2,7 @@ import { trustedIdentity } from "./actions.ts"
 import type { JobIdentity, JobRole } from "./actions.ts"
 import type { DispatchIntent } from "./intake.ts"
 import type { RunRow, RunState, createRunStore } from "./run-store.ts"
+import type { PullRecord } from "./sweep.ts"
 
 export type CandidateIdentity = { baseSha: string; headSha: string; digest: string }
 type Published = { headSha: string; prUrl: string; prNumber: number }
@@ -72,6 +73,8 @@ type Ports = {
   mint(repo: string, permissions: { contents: "read" | "write"; pull_requests?: "write" }): Promise<Token>
   revoke(token: string): Promise<void>
   readSnapshot(key: string): Promise<Uint8Array | null>
+  previousPull?(taskId: string): Promise<PullRecord | null>
+  appActorId?: string
 }
 
 const buildStages: RunState[] = ["CODE_GEN", "DYNAMIC_ENV", "TEST", "HOLDOUT", "CODE_REVIEW"]
@@ -124,7 +127,7 @@ export function createRunApi(ports: Ports) {
       if (endpoint === "metrics" && previous?.role === auth.role && previous?.payload === JSON.stringify(body)) {
         return Response.json({ state: row.state, replay: true })
       }
-      if (row.data.stop) return answer(409, "run_stopping")
+      if (row.data.stop || row.data.finishing) return answer(409, "run_stopping")
       const expectedRole = roleFor(row.state)
       if (expectedRole !== auth.role) {
         if (endpoint === "credentials" && auth.role !== "build") return answer(409, "phase_not_ready")
@@ -133,10 +136,15 @@ export function createRunApi(ports: Ports) {
 
       if (endpoint === "credentials") {
         if (await ports.currentLane(intent) !== row.data.expectedLane) return answer(409, "human_lane_changed")
+        let priorPr = row.data.priorPr as PullRecord | undefined | null
         if (auth.role === "publish") {
           if (!sameCandidate(row.data.verified, body.candidate)) return answer(409, "candidate_not_verified")
-          if (!row.data.publishIntent && !await update(row, auth, "PUBLISH", { publishIntent: candidate(body.candidate) })) {
-            return answer(409, "phase_changed")
+          if (!row.data.publishIntent) {
+            priorPr = await ports.previousPull?.(row.task_id) ?? null
+            if (priorPr && !ports.appActorId) return answer(409, "prior_pr_recovery_not_configured")
+            if (!await update(row, auth, "PUBLISH", { publishIntent: candidate(body.candidate), priorPr })) {
+              return answer(409, "phase_changed")
+            }
           }
         }
         const access = await ports.mint(project.repo, auth.role === "publish"
@@ -151,7 +159,7 @@ export function createRunApi(ports: Ports) {
         if (!recorded) return answer(409, "phase_changed")
         return Response.json({ ...access, repo: project.repo, taskId: row.task_id, baseBranch: intent.baseBranch, baseSha: intent.baseSha,
           run: { ...project.run, holdout_checks: [] }, tokenCap: project.tokenCap, tokens: Number(row.data.tokens ?? 0),
-          candidate: row.data.candidate ?? null }, { headers: { "Cache-Control": "no-store" } })
+          candidate: row.data.candidate ?? null, priorPr: priorPr ?? null }, { headers: { "Cache-Control": "no-store" } })
       }
 
       if (endpoint === "snapshots") {

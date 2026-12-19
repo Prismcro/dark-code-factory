@@ -175,5 +175,17 @@ export function createShopUp(options: { origin: string; token: string; workspace
       const comments = list(await data(`${taskPath(intent.taskId)}/comments`))
       return comments.some((comment) => isNote(comment, intent)) ? "applied" : "unknown"
     },
+    async findComment(taskId: string, actorId: string, body: string): Promise<boolean> {
+      return list(await data(`${taskPath(taskId)}/comments`)).some((value) => {
+        const row = object(value)
+        return String(row.task_id) === taskId && String(row.user_id) === actorId && row.body === body
+      })
+    },
+    async addComment(taskId: string, actorId: string, body: string): Promise<void> {
+      const row = object(await data(`${taskPath(taskId)}/comments`, "POST", { body }))
+      if (String(row.task_id) !== taskId || String(row.user_id) !== actorId || row.body !== body) {
+        throw new Error("ShopUp comment acknowledgement mismatch")
+      }
+    },
   }
 }

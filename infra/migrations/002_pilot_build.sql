@@ -24,7 +24,7 @@ language sql set search_path = '' as $$
     update public.pilot_runs
       set data = data || jsonb_build_object('actionsRunId', p_actions, 'heartbeat', now()),
         state = 'CODE_GEN', updated_at = now()
-      where id = p_run and state = 'DISPATCHED' and not (data ? 'actionsRunId')
+      where id = p_run and state = 'DISPATCHED' and not (data ? 'actionsRunId' or data ? 'finishing')
         and (
           (data->'dispatch'->>'phase' = 'sent' and data->'dispatch'->>'runId' = p_actions)
           or (p_fallback and data->'dispatch'->>'phase' = 'ambiguous')
@@ -47,7 +47,7 @@ returns boolean language sql set search_path = '' as $$
     update public.pilot_runs
       set data = data || p_patch || jsonb_build_object('seq', p_seq + 1), state = p_state, updated_at = now()
       where id = p_run and state = p_expected and data->>'actionsRunId' = p_actions
-        and coalesce((data->>'seq')::integer, 0) = p_seq and not (data ? 'stop')
+        and coalesce((data->>'seq')::integer, 0) = p_seq and not (data ? 'stop' or data ? 'finishing')
       returning id
   ) select exists (select 1 from changed);
 $$;
@@ -62,23 +62,51 @@ begin
   return true;
 end $$;
 
+create function public.pilot_hold_finishing(p_run uuid, p_fence uuid, p_expected text, p_seq integer)
+returns boolean language sql set search_path = '' as $$
+  with changed as (
+    update public.pilot_runs set data = data || '{"finishing":true}', updated_at = now()
+      where id = p_run and fence = p_fence and state = p_expected and lease_until > now()
+        and coalesce((data->>'seq')::integer, 0) = p_seq returning id
+  ) select exists (select 1 from changed);
+$$;
+
+create function public.pilot_architecture_return(p_run uuid, p_fence uuid, p_category text)
+returns boolean language plpgsql set search_path = '' as $$
+declare held public.pilot_runs;
+begin
+  select * into held from public.pilot_runs
+    where id = p_run and fence = p_fence and state = 'CODE_REVIEW' and lease_until > now()
+      and data->>'stop' = 'architecture_return' and data->>'category' = p_category for update;
+  if not found then return false; end if;
+  if held.data ? 'architectureReturnRecorded' then return true; end if;
+  update public.pilot_tickets set architecture_returns = architecture_returns + 1
+    where task_id = held.task_id and architecture_returns < 3;
+  if not found then return false; end if;
+  update public.pilot_runs set data = data || jsonb_build_object('architectureReturnRecorded',true,
+    'lesson', jsonb_build_object('stage','CODE_REVIEW','signature',p_category)), updated_at = now() where id = p_run;
+  return true;
+end $$;
+
 revoke execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb),
   public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb),
-  public.pilot_job_token(uuid,text,text,text,timestamptz) from public;
+  public.pilot_job_token(uuid,text,text,text,timestamptz), public.pilot_hold_finishing(uuid,uuid,text,integer),
+  public.pilot_architecture_return(uuid,uuid,text) from public;
 do $$
 declare r text;
 begin
   foreach r in array array['anon','authenticated'] loop
     if exists (select 1 from pg_roles where rolname = r) then
       execute format('revoke all on public.pilot_job_tokens from %I', r);
-      execute format('revoke execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb), public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb), public.pilot_job_token(uuid,text,text,text,timestamptz) from %I', r);
+      execute format('revoke execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb), public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb), public.pilot_job_token(uuid,text,text,text,timestamptz), public.pilot_hold_finishing(uuid,uuid,text,integer), public.pilot_architecture_return(uuid,uuid,text) from %I', r);
     end if;
   end loop;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
     grant select, insert, delete on public.pilot_job_tokens to service_role;
     grant execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb),
       public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb),
-      public.pilot_job_token(uuid,text,text,text,timestamptz) to service_role;
+      public.pilot_job_token(uuid,text,text,text,timestamptz), public.pilot_hold_finishing(uuid,uuid,text,integer),
+      public.pilot_architecture_return(uuid,uuid,text) to service_role;
   end if;
 end $$;
 

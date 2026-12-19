@@ -175,6 +175,9 @@ function stageRootModule(): { root: string; moduleDir: string } {
   for (const file of ["versions.tf", "variables.tf", "secrets.tf", "supabase.tf", "github.tf", "worker.tf", "worker.js"]) {
     cpSync(join(repoRoot, "infra", file), join(moduleDir, file))
   }
+  // This staged module must reach the token guard; it never uploads the bundle.
+  mkdirSync(join(moduleDir, ".build"))
+  cpSync(join(moduleDir, "worker.js"), join(moduleDir, ".build/worker.js"))
   cpSync(
     join(repoRoot, "infra/modules/checksum/main.tf"),
     join(moduleDir, "modules/checksum/main.tf"),
