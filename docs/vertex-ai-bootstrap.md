@@ -10,7 +10,7 @@ To turn cloud policy on later (Workspace / org-backed project): `TF_VAR_enable_v
 
 ## Prerequisites (outside OpenTofu)
 
-- Google Cloud billing, projects, and Marketplace / publisher entitlements for `muse-ember-1.1` and `gpt-6.2-sol`
+- Google Cloud billing and enabled APIs: partner writer `muse-ember-1.1` (Marketplace); reviewer `gemini-3.7-flash` (Google model on Vertex, `generateContent`)
 - Publisher consent and any inherited org policy allowances (org-backed projects only)
 - `gh` authenticated to the factory repo with permission to manage **environment** variables
 - `gcloud` and `tofu` on the operator machine for bootstrap

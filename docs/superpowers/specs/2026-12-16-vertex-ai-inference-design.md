@@ -4,7 +4,7 @@ Status: approved on 2026-12-17.
 
 ## Outcome
 
-The factory uses Google-managed inference for writer, reviewer, and rework in each configured environment. It starts with exactly `muse-ember-1.1` and `gpt-6.2-sol`. The factory owns the endpoint configuration and identities; a target repository needs only the factory's normal registration and repository access. This does not install an inference workflow, key, or configuration in a target repo or give generated apps inference access.
+The factory uses Google-managed inference for writer, reviewer, and rework in each configured environment. It starts with `muse-ember-1.1` (writer/rework) and `gemini-3.7-flash` (reviewer; was `gpt-6.2-sol` until personal-GCP Marketplace quota blocked Sol). The factory owns the endpoint configuration and identities; a target repository needs only the factory's normal registration and repository access. This does not install an inference workflow, key, or configuration in a target repo or give generated apps inference access.
 
 This cutover covers the runnable issue-driven harness in this branch, using the existing provider seam for future factory callers. It does not implement a separate registered-target build driver. Preserve legacy stub and direct-provider modes for existing callers outside the Vertex-managed path; neither `dev` nor `prod` Vertex runs may select those direct providers.
 

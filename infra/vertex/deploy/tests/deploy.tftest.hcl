@@ -27,7 +27,7 @@ run "deploy_policy_from_models_file" {
   assert {
     condition = contains(
       output.policy_predict_values,
-      "publishers/openai/models/gpt-6.2-sol:predict",
+      "publishers/google/models/gemini-3.7-flash:predict",
     )
     error_message = "openai sol policy entry missing"
   }

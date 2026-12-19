@@ -290,7 +290,7 @@ Per-environment (`dev`, `prod`). **Who creates:** OpenTofu bootstrap/deploy outp
 | `VERTEX_LOCATION` | deploy | `global` for partner Responses routes |
 | `VERTEX_RESPONSES_BASE_URL` | deploy | OpenAI publisher base URL metadata |
 | `DCF_DEMO_WRITER_MODEL` | deploy | `muse-ember-1.1` |
-| `DCF_DEMO_REVIEWER_MODEL` | deploy | `gpt-6.2-sol` |
+| `DCF_DEMO_REVIEWER_MODEL` | deploy | `gemini-3.7-flash` |
 | `DCF_DEMO_PROVIDER` | activate phase only | Set to `vertex` last after smoke readback |
 
 Runbook: [docs/vertex-ai-bootstrap.md](vertex-ai-bootstrap.md).

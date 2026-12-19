@@ -1,6 +1,8 @@
 import fs from "node:fs"
 import path from "node:path"
 
+export type VertexInferenceApi = "responses" | "generateContent"
+
 export type VertexModelRecord = {
   name: string
   publisher: string
@@ -9,6 +11,8 @@ export type VertexModelRecord = {
   responses_host: string
   responses_path: string
   policy_predict: string
+  /** Partner models use OpenAI-shaped Responses API; Google Gemini uses generateContent. */
+  inference_api?: VertexInferenceApi
 }
 
 export type VertexEnvironmentRecord = {
