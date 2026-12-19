@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { readFileSync, readdirSync } from "node:fs"
 import { join } from "node:path"
 import test from "node:test"
@@ -115,4 +116,37 @@ test("runSyntheticWriterSmoke_fails_when_runner_fails", async () => {
     async () => ({ text: CANNED_HELLO_DIFF }),
   )
   assert.equal(result.ok, false)
+})
+
+test("vertex_cli_rejects_retired_activate_and_live", () => {
+  const sync = spawnSync(
+    "node",
+    ["--experimental-strip-types", "scripts/vertex-sync.ts", "activate", "dev"],
+    { cwd: repoRoot, encoding: "utf8" },
+  )
+  assert.equal(sync.status, 2)
+  assert.match(sync.stderr, /usage:/i)
+  const live = spawnSync(
+    "node",
+    [
+      "--experimental-strip-types",
+      "scripts/vertex-preflight.ts",
+      "--stage",
+      "live",
+      "--environment",
+      "dev",
+    ],
+    { cwd: repoRoot, encoding: "utf8" },
+  )
+  assert.equal(live.status, 2)
+  assert.match(live.stderr, /unknown vertex stage|usage:/i)
+})
+
+test("vertex_invoke_trust_allows_only_smoke_workflow", () => {
+  const bootstrap = readText("infra/vertex/bootstrap/main.tf")
+  assert.match(bootstrap, /vertex-smoke\.yml@/)
+  assert.doesNotMatch(bootstrap, /demo-ready-for-agent/)
+  assert.match(bootstrap, /vertex-deploy\.yml@/)
+  assert.match(bootstrap, /attribute\.repository/)
+  assert.match(bootstrap, /attribute\.environment/)
 })

@@ -1,17 +1,10 @@
 locals {
-  bucket_name            = "dcf-vertex-${var.environment}-state-${var.project_id}"
-  deploy_workflow_prefix = "${var.factory_repository}/.github/workflows/vertex-deploy.yml@"
-  invoke_workflow_prefixes = [
-    "${var.factory_repository}/.github/workflows/vertex-smoke.yml@",
-    "${var.factory_repository}/.github/workflows/demo-ready-for-agent.yml@",
-    "${var.factory_repository}/.github/workflows/demo-ready-for-agent-prod.yml@",
-  ]
-  invoke_workflow_condition = join(
-    " || ",
-    [for p in local.invoke_workflow_prefixes : "attribute.workflow_ref.startsWith('${p}')"],
-  )
-  ref_condition      = "attribute.ref.startsWith('refs/heads/feature/') || attribute.ref == 'refs/heads/main'"
-  repo_env_condition = "attribute.repository == \"${var.factory_repository}\" && attribute.environment == \"${var.environment}\""
+  bucket_name               = "dcf-vertex-${var.environment}-state-${var.project_id}"
+  deploy_workflow_prefix    = "${var.factory_repository}/.github/workflows/vertex-deploy.yml@"
+  invoke_workflow_prefix    = "${var.factory_repository}/.github/workflows/vertex-smoke.yml@"
+  invoke_workflow_condition = "attribute.workflow_ref.startsWith('${local.invoke_workflow_prefix}')"
+  ref_condition             = "attribute.ref.startsWith('refs/heads/feature/') || attribute.ref == 'refs/heads/main'"
+  repo_env_condition        = "attribute.repository == \"${var.factory_repository}\" && attribute.environment == \"${var.environment}\""
 }
 
 resource "google_storage_bucket" "state" {

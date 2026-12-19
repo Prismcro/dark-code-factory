@@ -1,6 +1,5 @@
 {
   "factory_repository": "Prismcro/dark-code-factory",
-  "trusted_ref_prefixes": ["refs/heads/feature/", "refs/heads/main"],
   "environments": {
     "dev": {
       "github_environment": "dev",

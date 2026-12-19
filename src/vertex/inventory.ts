@@ -24,7 +24,6 @@ export type VertexEnvironmentRecord = {
 
 export type VertexEnvironmentsFile = {
   factory_repository: string
-  trusted_ref_prefixes: string[]
   environments: Record<string, VertexEnvironmentRecord>
 }
 
@@ -84,4 +83,27 @@ export function assertInventorySane(
   void projects
   void buckets
   return errors
+}
+
+export function validateOutputsForEnvironment(
+  environment: string,
+  map: Record<string, string>,
+): string[] {
+  const file = loadVertexEnvironments()
+  const rec = file.environments[environment]
+  if (!rec) return [`unknown vertex environment ${environment}`]
+  if (rec.github_environment !== environment) {
+    return [`config github_environment mismatch for ${environment}`]
+  }
+  const errs: string[] = []
+  if (map.DCF_DEMO_WRITER_MODEL !== rec.writer_model) {
+    errs.push("DCF_DEMO_WRITER_MODEL")
+  }
+  if (map.DCF_DEMO_REVIEWER_MODEL !== rec.reviewer_model) {
+    errs.push("DCF_DEMO_REVIEWER_MODEL")
+  }
+  if (map.VERTEX_LOCATION !== rec.vertex_location) {
+    errs.push("VERTEX_LOCATION")
+  }
+  return errs
 }

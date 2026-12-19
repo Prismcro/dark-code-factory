@@ -18,6 +18,35 @@ test("deployBootstrapOnly_hasNoErrors_whenBootstrapKeysSet", () => {
   assert.deepEqual(checkVertexEnv("deploy", "dev", env), [])
 })
 
+test("smoke_ok_without_provider_activation_var", () => {
+  const env = {
+    VERTEX_PROJECT_ID: "proj-dev",
+    VERTEX_INVOKE_WIF_PROVIDER:
+      "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
+    VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@proj-dev.iam.gserviceaccount.com",
+    VERTEX_LOCATION: "global",
+    VERTEX_RESPONSES_BASE_URL:
+      "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/openai/v1",
+    DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
+    DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
+  }
+  assert.deepEqual(checkVertexEnv("smoke", "dev", env), [])
+})
+
+test("smoke_lists_each_missing_role_or_wif", () => {
+  const env = {
+    VERTEX_PROJECT_ID: "proj-dev",
+    VERTEX_INVOKE_WIF_PROVIDER:
+      "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
+    VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@proj-dev.iam.gserviceaccount.com",
+    VERTEX_LOCATION: "global",
+    VERTEX_RESPONSES_BASE_URL:
+      "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/openai/v1",
+    DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
+  }
+  assert.deepEqual(checkVertexEnv("smoke", "dev", env), ["DCF_DEMO_WRITER_MODEL"])
+})
+
 test("missingBlankUnset_listsEveryBadKey", () => {
   const env = {
     VERTEX_PROJECT_ID: "",
@@ -25,16 +54,16 @@ test("missingBlankUnset_listsEveryBadKey", () => {
     VERTEX_WIF_PROVIDER: "UNSET",
     VERTEX_DEPLOY_SERVICE_ACCOUNT: "a@b.iam.gserviceaccount.com",
     VERTEX_STATE_BUCKET: "bucket",
-    VERTEX_RESPONSES_BASE_URL: "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/openai/v1",
+    VERTEX_RESPONSES_BASE_URL:
+      "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/openai/v1",
     VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@p.iam.gserviceaccount.com",
-    VERTEX_INVOKE_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
+    VERTEX_INVOKE_WIF_PROVIDER:
+      "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
     DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
     DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
-    DCF_DEMO_PROVIDER: "vertex",
   }
-  const bad = checkVertexEnv("live", "dev", env)
+  const bad = checkVertexEnv("deploy", "dev", env)
   assert.ok(bad.includes("VERTEX_PROJECT_ID"))
-  assert.ok(bad.includes("VERTEX_LOCATION"))
   assert.ok(bad.includes("VERTEX_WIF_PROVIDER"))
   const msg = vertexPreflightMessage("dev", bad)
   assert.match(msg, /Run the OpenTofu output sync/)

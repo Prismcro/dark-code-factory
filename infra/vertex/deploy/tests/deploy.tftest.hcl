@@ -4,10 +4,10 @@ run "deploy_policy_from_models_file" {
   command = plan
 
   variables {
-    project_id                   = "proj-dev"
-    environment                  = "dev"
-    invoke_service_account_email = "invoke@proj-dev.iam.gserviceaccount.com"
-    state_bucket                 = "dcf-vertex-dev-state-proj-dev"
+    project_id                     = "proj-dev"
+    environment                    = "dev"
+    invoke_service_account_email   = "invoke@proj-dev.iam.gserviceaccount.com"
+    state_bucket                   = "dcf-vertex-dev-state-proj-dev"
     enable_vertex_model_org_policy = false
   }
 
@@ -38,7 +38,10 @@ run "deploy_policy_from_models_file" {
   }
 
   assert {
-    condition     = output.github_environment_variables["DCF_DEMO_PROVIDER"] == "UNSET"
-    error_message = "provider stays unset until activation sync"
+    condition = !contains(
+      keys(output.github_environment_variables),
+      "DCF_DEMO_PROVIDER",
+    )
+    error_message = "deploy must not publish provider activation variable"
   }
 }
