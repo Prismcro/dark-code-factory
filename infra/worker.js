@@ -94,8 +94,18 @@ export function connectPilot(env, deps) {
   const actions = createActions({ ...settings, github })
   const coordinator = createDispatchCoordinator(settings, store, actions)
   const recovery = createPullRecovery(github, settings.appActorId)
+  async function checkTarget(target, repositoryId) {
+    if (!Number.isSafeInteger(repositoryId) || repositoryId < 1) throw new Error("Missing pilot repository identity")
+    const [targetId, factoryId] = await Promise.all([
+      actions.repositoryId(target), actions.repositoryId(settings.repo),
+    ])
+    if (targetId !== repositoryId || targetId === factoryId) throw new Error("Unregistered pilot repository identity")
+  }
   return {
-    base: actions.base,
+    async base(target, repositoryId) {
+      await checkTarget(target, repositoryId)
+      return actions.base(target)
+    },
     dispatch: coordinator.dispatch,
     fetch: createRunApi({
       settings,
@@ -105,7 +115,11 @@ export function connectPilot(env, deps) {
       async currentLane(intent) {
         return (await shop.findTask(intent.boardId, intent.taskId))?.statusId ?? null
       },
-      mint: github.mint, revoke: github.revoke, readSnapshot: storage.get,
+      async mint(target, permissions, repositoryId) {
+        await checkTarget(target, repositoryId)
+        return github.mint(target, permissions, repositoryId)
+      },
+      revoke: github.revoke, readSnapshot: storage.get,
       previousPull: store.previousPull, appActorId: settings.appActorId,
     }),
     sweep: createSweep({

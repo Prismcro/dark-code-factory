@@ -3,9 +3,10 @@ import { execFile } from "node:child_process"
 import { randomInt } from "node:crypto"
 import test from "node:test"
 import { promisify } from "node:util"
-import { createActions, mayBind } from "../src/pilot/actions.ts"
+import { createActions, createDispatchCoordinator, mayBind } from "../src/pilot/actions.ts"
 import type { JobIdentity, RunMetadata } from "../src/pilot/actions.ts"
 import type { DispatchIntent } from "../src/pilot/intake.ts"
+import type { RunRow } from "../src/pilot/run-store.ts"
 
 const intent: DispatchIntent = {
   runId: "id", taskId: "2", boardId: "8", repo: "owner/target", expectedLane: "6",
@@ -55,6 +56,29 @@ test("dispatch pins the factory ref and sends no holdout or credentials", async 
     },
   })
   assert.deepEqual(await actions.dispatch(intent), { phase: "sent", runId: "101" })
+})
+
+test("accepted dispatch with no recorded response binds from attributable Actions metadata", async () => {
+  const row: RunRow = { id: intent.runId, state: "DISPATCHED", data: { dispatch: { phase: "sending" } },
+    task_id: intent.taskId, board_id: intent.boardId, fence: "", created_at: "", updated_at: "", lease_until: "" }
+  const routes: string[] = []
+  let observed = { ...metadata, actor: { id: 43 } }
+  const coordinator = createDispatchCoordinator(settings, {
+    async getRun() { return row },
+    async rpc<T>(name: string, payload: Record<string, unknown>) {
+      routes.push(name)
+      if (name === "pilot_record_dispatch") row.data.dispatch = payload.p_result
+      return true as T
+    },
+  }, {
+    async dispatch() { assert.fail("Recovery must not re-dispatch") },
+    async run() { return observed },
+  })
+  assert.equal(await coordinator.bindFirstAttempt(intent, identity), "wait")
+  assert.deepEqual(routes, [])
+  observed = metadata
+  assert.equal(await coordinator.bindFirstAttempt(intent, identity), "bind")
+  assert.deepEqual(routes, ["pilot_record_dispatch", "pilot_bind_action"])
 })
 
 test("binding compare-and-set gives exactly one Actions run authority", { skip: !process.env.PILOT_TEST_DB_URL }, async () => {

@@ -80,8 +80,7 @@ test("does not post a note unless the scoped transition is acknowledged", async 
       assert.deepEqual(JSON.parse(String(init?.body)), { status_id: 6 })
       return json(row)
     })
-    if (initial === 5) await shop.setStatus(intent)
-    else await assert.rejects(shop.setStatus(intent), /lane changed/)
+    assert.equal(await shop.setStatus(intent), initial === 5 ? "applied" : "lane_changed")
     assert.deepEqual(methods, initial === 5 ? ["GET", "PATCH", "POST"] : ["GET"])
   }
 })

@@ -21,6 +21,7 @@ export type AcceptedProject = {
   boardId: string
   boardName: string
   repo: string
+  repoId?: number
   mergeSwitch: boolean
   tokenCap: number
   run: RunBlock

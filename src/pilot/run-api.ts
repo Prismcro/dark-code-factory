@@ -70,7 +70,7 @@ type Ports = {
   identity(token: string): Promise<JobIdentity>
   bind(intent: DispatchIntent, identity: JobIdentity): Promise<"wait" | "deny" | "bind">
   currentLane(intent: DispatchIntent): Promise<string | null>
-  mint(repo: string, permissions: { contents: "read" | "write"; pull_requests?: "write" }): Promise<Token>
+  mint(repo: string, permissions: { contents: "read" | "write"; pull_requests?: "write" }, repositoryId?: number): Promise<Token>
   revoke(token: string): Promise<void>
   readSnapshot(key: string): Promise<Uint8Array | null>
   previousPull?(taskId: string): Promise<PullRecord | null>
@@ -112,9 +112,9 @@ export function createRunApi(ports: Ports) {
       if (!row || row.board_id !== settings.boardId || row.board_id === "103") return answer(404, "run_not_found")
       const intent = row.data.dispatchIntent as DispatchIntent | undefined
       if (!intent || intent.runId !== row.id || intent.boardId !== row.board_id || intent.taskId !== row.task_id ||
-          intent.repo === settings.repo) return answer(409, "dispatch_intent_unavailable")
+          intent.repo.toLowerCase() === settings.repo.toLowerCase()) return answer(409, "dispatch_intent_unavailable")
       const project = await store.getProject(row.board_id)
-      if (!project || project.repo !== intent.repo || project.mergeSwitch) return answer(409, "project_changed")
+      if (!project || project.repo !== intent.repo || project.repoId !== intent.repoId || project.mergeSwitch) return answer(409, "project_changed")
       if (endpoint === "credentials" && row.state === "DISPATCHED" && auth.role === "build") {
         const bound = await ports.bind(intent, auth)
         if (bound === "wait") return answer(409, "dispatch_in_flight")
@@ -148,7 +148,7 @@ export function createRunApi(ports: Ports) {
           }
         }
         const access = await ports.mint(project.repo, auth.role === "publish"
-          ? { contents: "write", pull_requests: "write" } : { contents: "read" })
+          ? { contents: "write", pull_requests: "write" } : { contents: "read" }, project.repoId)
         let recorded: unknown = false
         try {
           recorded = await store.rpc("pilot_job_token", { p_run: row.id, p_actions: auth.runId,

@@ -13,13 +13,19 @@
 - The dedicated ShopUp pilot board, disposable repo, App roles, live-model
   accounting, Worker cron/Queue, and private Storage still need deployment
   preflight. Existing board data is not evidence that the pilot board is ready.
+- Local gates: 177 tests passed with PostgreSQL claim races and the Docker
+  verifier boundary enabled; the nine-case harness, Worker bundle and OpenTofu
+  validation passed. This does not establish vendor behavior on the intended
+  installation.
 
 ## Run and record on the intended deployment
 
 1. Register the factory workflow on the approved default branch. Provision
    the matched board and disposable repository; seed only `target/` into the
-   target repo. Pin the lane IDs, verify the factory actor, and run the ShopUp,
-   GitHub App, and target capability probes. Keep merge disabled. Use `npm ci`
+   target repo. Pin the lane IDs, verify the factory actor, and run
+   `scripts/pilot-probe.ts` for `shopup`, `github`, and `inference`. The probes
+   do not establish write attribution or actual role claims; record those
+   separately on the intended installation. Keep merge disabled. Use `npm ci`
    for setup, `npm start` for boot, and allowlist `node assert-health.mjs` as
    the operator-owned holdout. Record the base commit and check output.
 2. Move a real card through Backlog → PRD → ARCHITECTURE. Observe a scheduled

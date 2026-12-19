@@ -153,16 +153,17 @@ export function createShopUp(options: { origin: string; token: string; workspace
       if (offset !== bytes.length) throw new Error("ShopUp attachment size mismatch")
       return bytes
     },
-    async setStatus(intent: StatusIntent, afterPatch?: () => Promise<void>): Promise<void> {
+    async setStatus(intent: StatusIntent, afterPatch?: () => Promise<void>): Promise<"applied" | "lane_changed"> {
       const note = statusNote(intent)
       id(intent.actorId)
       const task = await findTask(intent.boardId, intent.taskId)
-      if (task?.statusId !== intent.from) throw new Error("ShopUp lane changed before status write")
+      if (task?.statusId !== intent.from) return "lane_changed"
       const row = object(await data(taskPath(intent.taskId), "PATCH", { status_id: Number(intent.to) }))
       if (id(row.id) !== task.id || id(row.board_id) !== task.boardId ||
           id(row.workspace_id) !== workspaceId || id(row.status_id) !== intent.to) throw new Error("ShopUp status acknowledgement mismatch")
       await afterPatch?.()
       await this.postStatusNote(intent, note)
+      return "applied"
     },
     async postStatusNote(intent: StatusIntent, note = statusNote(intent)): Promise<void> {
       if (!isNote(await data(`${taskPath(intent.taskId)}/comments`, "POST", { body: note }), intent)) {

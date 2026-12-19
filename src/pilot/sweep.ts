@@ -16,7 +16,9 @@ type Ports = {
   findTask(board: string, task: string): Promise<TaskRef | null>
   findPublished(intent: DispatchIntent, headSha: string): Promise<PullRecord | null>
   restorePrior(intent: DispatchIntent, prior: PullRecord): Promise<"restored" | "untouched" | "needs_operator">
-  setStatus(intent: StatusIntent): Promise<void>
+  priorLink(intent: DispatchIntent, prior: PullRecord, replacement: PullRecord): Promise<"linked" | "needed" | "untouched">
+  addPriorLink(intent: DispatchIntent, prior: PullRecord, replacement: PullRecord): Promise<void>
+  setStatus(intent: StatusIntent): Promise<"applied" | "lane_changed">
   observeTransition(intent: StatusIntent): Promise<"applied" | "not-applied" | "unknown">
   findComment(task: string, actor: string, body: string): Promise<boolean>
   addComment(task: string, actor: string, body: string): Promise<void>
@@ -59,7 +61,10 @@ export function createSweep(ports: Ports) {
     const status: StatusIntent = { taskId: row.task_id, boardId: row.board_id, actorId: config.actorId,
       from: config.inProgress, to: lane, note: noteText, marker: `${row.id}-terminal` }
     await write(row, row.state, { terminalIntent: { status, state: target } })
-    await ports.setStatus(status)
+    if (await ports.setStatus(status) === "lane_changed") {
+      await write(row, "CANCELLED", { reason: "human_move_before_handback", reconciliationRequired: false })
+      return
+    }
     await write(row, target, { expectedLane: lane, reconciliationRequired: false })
   }
 
@@ -98,15 +103,29 @@ export function createSweep(ports: Ports) {
       // Cancellation acknowledges the request, not completion of in-flight GitHub writes.
       if (!completed) return
       const verified = row.data.publishIntent as { headSha: string }
-      const published = await ports.findPublished(intent, verified.headSha)
+      const prior = row.data.priorPr as PullRecord | undefined | null
+      const published = await ports.findPublished(intent, verified.headSha).catch(async (error: unknown) => {
+        await write(row, row.state, { reconciliationRequired: true })
+        throw error
+      })
       if (published) {
         await write(row, "PUBLISH", { prUrl: published.url, prNumber: published.number, headSha: published.headSha })
+        if (prior) {
+          const link = await ports.priorLink(intent, prior, published)
+          if (link !== "linked" && row.data.priorLinkPending) {
+            await write(row, row.state, { reconciliationRequired: true })
+            return
+          }
+          if (link === "needed") {
+            await write(row, row.state, { priorLinkPending: true })
+            await ports.addPriorLink(intent, prior, published)
+          }
+        }
         if (task) await note(row, `Factory pull request: ${published.url}`)
         if (moved) await write(row, "CANCELLED", { reason: "human_move_after_publish" })
         else await terminal(row, config.prOpen, "PR_OPEN", "Factory published the verified change for human review.")
         return
       }
-      const prior = row.data.priorPr as PullRecord | undefined
       if (prior) {
         const orphanRecovery = await ports.restorePrior(intent, prior)
         const reconciliationRequired = orphanRecovery === "needs_operator"

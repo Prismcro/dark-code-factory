@@ -1,7 +1,7 @@
-import { createSign } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { basename } from "node:path"
 import { pathToFileURL } from "node:url"
+import { createActions, createGitHubApp } from "../src/pilot/actions.ts"
 import { createRunStore, createSupabase } from "../src/pilot/run-store.ts"
 import { createShopUp } from "../src/pilot/shopup.ts"
 import { acceptProject } from "../src/registry/project.ts"
@@ -36,23 +36,20 @@ async function main() {
   })
   const board = await shop.getBoard(boardId)
   if (!board || !/^[\w.-]+$/.test(board.name)) throw new Error("Pilot board missing or invalid name")
-  const now = Math.floor(Date.now() / 1000)
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")
-  const part = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iat: now - 60, exp: now + 540, iss: required("GITHUB_APP_ID") })}`
-  const signature = createSign("RSA-SHA256").update(part).sign(required("GITHUB_APP_PRIVATE_KEY"), "base64url")
-  const installation = await fetch(`https://api.github.com/repos/${settings.owner}/${board.name}/installation`, {
-    headers: { Authorization: `Bearer ${part}.${signature}`, Accept: "application/vnd.github+json" },
-    redirect: "error",
-  })
-  if (!installation.ok) throw new Error(`Pilot target App installation lookup returned ${installation.status}`)
   const project = acceptPilotSeed(basename(file), await readFile(file, "utf8"), {
     board, repo: { exists: true, appInstalled: true },
   }, settings)
+  const github = createGitHubApp({ id: required("GITHUB_APP_ID"), privateKey: required("GITHUB_APP_PRIVATE_KEY") })
+  const actions = createActions({ repo: settings.factoryRepo, branch: "", github })
+  const [repoId, factoryId] = await Promise.all([
+    actions.repositoryId(project.repo), actions.repositoryId(settings.factoryRepo),
+  ])
+  if (repoId === factoryId) throw new Error("The factory repository cannot be a pilot target")
   if (operation === "--apply") {
     const store = createRunStore(createSupabase({ url: required("SUPABASE_PROJECT_URL"), key: required("SUPABASE_SERVICE_ROLE_KEY") }))
-    await store.seed(project)
+    await store.seed({ ...project, repoId })
   }
-  console.log(JSON.stringify({ boardId, repo: project.repo, seedApplied: operation === "--apply" }))
+  console.log(JSON.stringify({ boardId, repo: project.repo, repoId, seedApplied: operation === "--apply" }))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

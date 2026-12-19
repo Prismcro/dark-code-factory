@@ -62,14 +62,15 @@ export function createGitHubApp(options: { id: string; privateKey: string; fetch
     if (!response.ok) throw new GitHubResponseError(response.status)
     return response
   }
-  async function mint(repo: string, permissions: Permissions): Promise<{ token: string; expires_at: string }> {
+  async function mint(repo: string, permissions: Permissions, repositoryId?: number): Promise<{ token: string; expires_at: string }> {
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error("Invalid GitHub repository")
     const app = jwt()
     const { id } = await (await withToken(app, `/repos/${repo}/installation`)).json() as { id: number }
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid installation ID")
     const result = await (await withToken(app, `/app/installations/${id}/access_tokens`, {
       method: "POST",
-      body: JSON.stringify({ repositories: [repo.split("/")[1]], permissions }),
+      body: JSON.stringify({ ...(repositoryId === undefined
+        ? { repositories: [repo.split("/")[1]] } : { repository_ids: [repositoryId] }), permissions }),
     })).json() as { token: string; expires_at: string }
     if (!result.token || !Number.isFinite(Date.parse(result.expires_at))) throw new Error("GitHub omitted installation credentials")
     return result
@@ -82,8 +83,8 @@ export function createGitHubApp(options: { id: string; privateKey: string; fetch
   }
   return {
     mint, revoke, withToken,
-    async request(repo: string, path: string, init?: RequestInit, permissions: Permissions = { actions: "write" }) {
-      const { token } = await mint(repo, permissions)
+    async request(repo: string, path: string, init?: RequestInit, permissions: Permissions = { actions: "write" }, repositoryId?: number) {
+      const { token } = await mint(repo, permissions, repositoryId)
       try { return await withToken(token, path, init) }
       finally {
         // These short-lived control-plane tokens never leave the Worker. A failed
@@ -97,6 +98,14 @@ export function createGitHubApp(options: { id: string; privateKey: string; fetch
 export function createActions(settings: Settings & { github: Pick<ReturnType<typeof createGitHubApp>, "request"> }) {
   const { github, repo } = settings
   return {
+    async repositoryId(name: string): Promise<number> {
+      const info = await (await github.request(name, `/repos/${name}`, undefined,
+        { contents: "read" })).json() as { id: number; full_name: string }
+      if (!Number.isSafeInteger(info.id) || info.id < 1 || info.full_name?.toLowerCase() !== name.toLowerCase()) {
+        throw new Error("GitHub repository identity did not match the registration")
+      }
+      return info.id
+    },
     async base(target: string): Promise<{ branch: string; sha: string }> {
       const metadata = await (await github.request(target, `/repos/${target}`, undefined, { contents: "read" })).json() as { default_branch: string }
       if (!metadata.default_branch) throw new Error("Target has no default branch")
@@ -155,14 +164,20 @@ export function createDispatchCoordinator(settings: Settings,
       const row = await store.getRun(intent.runId)
       const observation = row?.data.dispatch as DispatchObservation | undefined
       if (!row || !observation || row.state !== "DISPATCHED") return "deny"
-      const metadata = observation.phase === "ambiguous" && settings.appActorId && trustedIdentity(settings, identity)
+      const metadata = (observation.phase === "ambiguous" || observation.phase === "sending") &&
+        settings.appActorId && trustedIdentity(settings, identity) && identity.role === "build"
         ? await actions.run(identity.runId)
         : undefined
-      const decision = mayBind(settings, intent, identity, observation, metadata)
+      const fallback = observation.phase === "ambiguous" || (observation.phase === "sending" && metadata &&
+        mayBind(settings, intent, identity, { phase: "ambiguous" }, metadata) === "bind")
+      if (fallback && observation.phase === "sending") {
+        await store.rpc<boolean>("pilot_record_dispatch", { p_run: intent.runId, p_result: { phase: "ambiguous" } })
+      }
+      const decision = mayBind(settings, intent, identity, fallback ? { phase: "ambiguous" } : observation, metadata)
       if (decision !== "bind") return decision
       return await store.rpc<boolean>("pilot_bind_action", {
-        p_run: intent.runId, p_actions: identity.runId, p_fallback: observation.phase === "ambiguous",
-      }) ? "bind" : "deny"
+        p_run: intent.runId, p_actions: identity.runId, p_fallback: Boolean(fallback),
+      }) ? "bind" : "wait"
     },
   }
 }
