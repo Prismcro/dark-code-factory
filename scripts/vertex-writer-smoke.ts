@@ -35,6 +35,8 @@ cmd: npm test
   const work = mkdtempSync(join(tmpdir(), "dcf-vertex-smoke-"))
   mkdirSync(join(work, "src"), { recursive: true })
   writeFileSync(join(work, "src", "index.js"), "export const base = 0\n")
+  // ponytail: seed smoke.js so writer patches a one-line constant change instead of fragile add-file diffs
+  writeFileSync(join(work, "src", "smoke.js"), "export const HELLO = 0\n")
   writeFileSync(
     join(work, "package.json"),
     JSON.stringify({
