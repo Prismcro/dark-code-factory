@@ -1,0 +1,22 @@
+name: ShopUp pilot
+run-name: ShopUp ${{ inputs.correlation }}
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Worker run ID
+        required: true
+        type: string
+      correlation:
+        description: Non-secret dispatch correlation
+        required: true
+        type: string
+permissions: {}
+jobs:
+  build:
+    environment: shopup-pilot-build
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'The pilot build stage is not wired yet.' >&2
+          exit 1
