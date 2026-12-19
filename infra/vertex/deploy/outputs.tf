@@ -32,6 +32,5 @@ output "github_environment_variables" {
     VERTEX_INVOKE_SERVICE_ACCOUNT = var.invoke_service_account_email
     DCF_DEMO_WRITER_MODEL         = local.env_rec.writer_model
     DCF_DEMO_REVIEWER_MODEL       = local.env_rec.reviewer_model
-    DCF_DEMO_PROVIDER             = "UNSET"
   }
 }

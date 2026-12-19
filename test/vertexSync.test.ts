@@ -14,7 +14,6 @@ const FULL: Record<string, string> = {
   VERTEX_DEPLOY_SERVICE_ACCOUNT: "deploy@proj-dev.iam.gserviceaccount.com",
   VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@proj-dev.iam.gserviceaccount.com",
   VERTEX_STATE_BUCKET: "state-dev",
-  DCF_DEMO_PROVIDER: "vertex",
   DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
   DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
 }
@@ -35,67 +34,20 @@ test("unexpectedKey_rejected", () => {
   assert.throws(() => partitionGithubOutputs({ ...FULL, EXTRA: "x" }))
 })
 
-test("interruptedPublish_providerUnpublishedUntilReadback", async () => {
+test("bootstrap_writes_only_bootstrap_keys", async () => {
   const gh = memGh()
   await syncPhase("bootstrap", "dev", FULL, gh.writer, gh.reader)
-  await syncPhase("runtime", "dev", FULL, gh.writer, gh.reader)
-  let activateFailed = false
-  try {
-    await syncPhase("activate", "dev", FULL, gh.writer, gh.reader, {
-      environment: "dev",
-      projectId: "wrong",
-      ref: "refs/heads/feature/x",
-      smokeRunId: "1",
-      workflow: "vertex-smoke",
-      conclusion: "success",
-    })
-  } catch {
-    activateFailed = true
-  }
-  assert.equal(activateFailed, true)
-  assert.notEqual((await gh.reader("dev", "DCF_DEMO_PROVIDER"))?.trim(), "vertex")
-  await syncPhase("activate", "dev", FULL, gh.writer, gh.reader, {
-    environment: "dev",
-    projectId: "proj-dev",
-    ref: "refs/heads/feature/vertex-ai-inference",
-    smokeRunId: "2",
-    workflow: "vertex-smoke",
-    conclusion: "success",
-  })
-  assert.equal(await gh.reader("dev", "DCF_DEMO_PROVIDER"), "vertex")
+  assert.equal(await gh.reader("dev", "VERTEX_PROJECT_ID"), "proj-dev")
+  assert.equal(await gh.reader("dev", "VERTEX_LOCATION"), undefined)
+  assert.equal(await gh.reader("dev", "DCF_DEMO_WRITER_MODEL"), undefined)
 })
 
-test("wrongScope_activateFails", async () => {
+test("runtime_writes_role_models", async () => {
   const gh = memGh()
-  await syncPhase("bootstrap", "dev", FULL, gh.writer, gh.reader)
   await syncPhase("runtime", "dev", FULL, gh.writer, gh.reader)
-  await assert.rejects(() =>
-    syncPhase("activate", "prod", FULL, gh.writer, gh.reader, {
-      environment: "prod",
-      projectId: "proj-dev",
-      ref: "refs/heads/feature/r",
-      smokeRunId: "1",
-      workflow: "vertex-smoke",
-      conclusion: "success",
-    }),
-  )
-  assert.equal(await gh.reader("prod", "DCF_DEMO_PROVIDER"), undefined)
-})
-
-test("activate_untrusted_ref_rejected", async () => {
-  const gh = memGh()
-  await syncPhase("bootstrap", "dev", FULL, gh.writer, gh.reader)
-  await syncPhase("runtime", "dev", FULL, gh.writer, gh.reader)
-  await assert.rejects(() =>
-    syncPhase("activate", "dev", FULL, gh.writer, gh.reader, {
-      environment: "dev",
-      projectId: "proj-dev",
-      ref: "refs/heads/untrusted",
-      smokeRunId: "1",
-      workflow: "vertex-smoke",
-      conclusion: "success",
-    }),
-  )
+  assert.equal(await gh.reader("dev", "DCF_DEMO_WRITER_MODEL"), "muse-ember-1.1")
+  assert.equal(await gh.reader("dev", "DCF_DEMO_REVIEWER_MODEL"), "gemini-3.7-flash")
+  assert.equal(await gh.reader("dev", "VERTEX_WIF_PROVIDER"), undefined)
 })
 
 test("seed_onlyMissing", async () => {
@@ -104,4 +56,11 @@ test("seed_onlyMissing", async () => {
   await syncPhase("seed", "dev", FULL, gh.writer, gh.reader)
   assert.equal(await gh.reader("dev", "VERTEX_PROJECT_ID"), "keep")
   assert.equal(await gh.reader("dev", "VERTEX_LOCATION"), "UNSET")
+})
+
+test("syncPhase_rejects_unknown_phase", async () => {
+  const gh = memGh()
+  await assert.rejects(() =>
+    syncPhase("activate" as unknown as import("../src/vertex/sync.ts").SyncPhase, "dev", FULL, gh.writer, gh.reader),
+  )
 })

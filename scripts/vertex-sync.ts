@@ -1,17 +1,10 @@
 #!/usr/bin/env node
 import fs from "node:fs"
-import {
-  syncPhase,
-  type SyncPhase,
-  type ActivationEvidence,
-  readGithubVertexMap,
-} from "../src/vertex/sync.ts"
-import {
-  mergeGithubOutputMaps,
-  parseTofuGithubMap,
-  assertExactGithubOutputMap,
-} from "../src/vertex/mergeOutputs.ts"
+import { syncPhase, type SyncPhase } from "../src/vertex/sync.ts"
+import { parseTofuGithubMap } from "../src/vertex/mergeOutputs.ts"
 import type { VertexGithubVariable } from "../src/vertex/env.ts"
+
+const ALLOWED_PHASES: SyncPhase[] = ["seed", "bootstrap", "runtime"]
 
 async function ghSet(envName: string, name: VertexGithubVariable, value: string): Promise<void> {
   const { execFileSync } = await import("node:child_process")
@@ -36,36 +29,28 @@ function loadTofuMap(path: string): Record<string, string> {
 }
 
 async function main(): Promise<void> {
-  const phase = process.argv[2] as SyncPhase
+  const phaseRaw = process.argv[2]
   const environment = process.argv[3]
   const outputsPath = process.argv[4]
-  if (!phase || !environment) {
-    console.error(
-      "usage: vertex-sync.ts <seed|bootstrap|runtime|activate> <env> [tofu-output.json] [evidence.json]",
-    )
+  if (!phaseRaw || !ALLOWED_PHASES.includes(phaseRaw as SyncPhase)) {
+    console.error(`usage: vertex-sync.ts <${ALLOWED_PHASES.join("|")}> <env> [tofu-output.json]`)
     process.exit(2)
   }
+  const phase = phaseRaw as SyncPhase
   if (phase === "seed") {
     await syncPhase("seed", environment, {}, ghSet, ghGet)
     return
   }
-  if (!outputsPath) {
-    console.error(
-      "usage: vertex-sync.ts <seed|bootstrap|runtime|activate> <env> <tofu-output.json> [evidence.json]",
-    )
+  if (!environment || !outputsPath) {
+    console.error(`usage: vertex-sync.ts <${ALLOWED_PHASES.join("|")}> <env> <tofu-output.json>`)
     process.exit(2)
   }
-  let map = loadTofuMap(outputsPath)
-  let evidence: ActivationEvidence | undefined
-  if (phase === "activate") {
-    const evidencePath = process.argv[5]
-    if (!evidencePath) throw new Error("activate requires evidence json path")
-    evidence = JSON.parse(fs.readFileSync(evidencePath, "utf8")) as ActivationEvidence
-    const fromGh = await readGithubVertexMap(environment, ghGet)
-    map = { ...fromGh, ...map, DCF_DEMO_PROVIDER: "vertex" }
-    assertExactGithubOutputMap(map)
+  const map = loadTofuMap(outputsPath)
+  if (phase === "bootstrap" || phase === "runtime") {
+    await syncPhase(phase, environment, map, ghSet, ghGet)
+    return
   }
-  await syncPhase(phase, environment, map, ghSet, ghGet, evidence)
+  throw new Error(`unsupported sync phase: ${phase satisfies never}`)
 }
 
 main().catch((e) => {

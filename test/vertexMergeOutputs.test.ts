@@ -5,7 +5,7 @@ import {
   assertExactGithubOutputMap,
   parseTofuGithubMap,
 } from "../src/vertex/mergeOutputs.ts"
-import { validateOutputsForEnvironment } from "../src/vertex/expectedOutputs.ts"
+import { validateOutputsForEnvironment } from "../src/vertex/inventory.ts"
 
 test("mergeGithubOutputMaps_detects_conflict", () => {
   assert.throws(() =>
@@ -16,7 +16,7 @@ test("mergeGithubOutputMaps_detects_conflict", () => {
   )
 })
 
-test("assertExactGithubOutputMap_requires_eleven_keys", () => {
+test("assertExactGithubOutputMap_requires_ten_keys", () => {
   assert.throws(() => assertExactGithubOutputMap({ VERTEX_PROJECT_ID: "p" }))
 })
 

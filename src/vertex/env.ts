@@ -1,4 +1,4 @@
-export type VertexStage = "deploy" | "smoke" | "live"
+export type VertexStage = "deploy" | "smoke"
 
 export const VERTEX_GITHUB_VARIABLES = [
   "VERTEX_PROJECT_ID",
@@ -9,7 +9,6 @@ export const VERTEX_GITHUB_VARIABLES = [
   "VERTEX_DEPLOY_SERVICE_ACCOUNT",
   "VERTEX_INVOKE_SERVICE_ACCOUNT",
   "VERTEX_STATE_BUCKET",
-  "DCF_DEMO_PROVIDER",
   "DCF_DEMO_WRITER_MODEL",
   "DCF_DEMO_REVIEWER_MODEL",
 ] as const
@@ -33,7 +32,6 @@ const STAGE_KEYS: Record<VertexStage, readonly VertexGithubVariable[]> = {
     "DCF_DEMO_WRITER_MODEL",
     "DCF_DEMO_REVIEWER_MODEL",
   ],
-  live: [...VERTEX_GITHUB_VARIABLES],
 }
 
 export function isInvalidVertexValue(raw: string | undefined): boolean {
