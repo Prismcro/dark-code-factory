@@ -18,7 +18,7 @@ End the GitHub Issues trial. ShopUp board `dark-code-factory` (103) is the sourc
 
 ## First-build gap report
 
-Put the report in `docs/shopup-first-build-gap-analysis.md` and link to it from the README and any operator guidance it supersedes. For each stage, cite evidence from the post-rollback tree, distinguish logic or tests that already exist from runtime wiring that is missing or unverified, and give the smallest next step and a verification check.
+Put the report in the top-level `reports/` folder at `reports/shopup-first-build-gap-analysis.md` and link to it from the README and any operator guidance it supersedes. For each stage, cite evidence from the post-rollback tree, distinguish logic or tests that already exist from runtime wiring that is missing or unverified, and give the smallest next step and a verification check.
 
 Cover registration and credentials for one non-factory target; polling and claiming one ShopUp `Ready to Build` task with durable ownership; retrieving and validating its spec and plan attachments; dispatching and binding one authenticated Actions run; and generating and testing a code change, opening a PR and linking the result back to the ShopUp task. Identify what ensures a retry does not start a duplicate run or leave a task claimed indefinitely, and what an operator can inspect after a failure.
 
