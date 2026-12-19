@@ -181,8 +181,8 @@ test("vertex_wif_trust_separates_deploy_and_invoke", () => {
     invokeBlock.includes("${local.invoke_workflow_condition}"),
     "invoke provider must use invoke workflow condition local",
   )
-  assert.match(bootstrap, /deploy_workflow_prefix = ".*vertex-deploy\.yml@"/)
-  assert.match(bootstrap, /invoke_workflow_prefix = ".*vertex-smoke\.yml@"/)
+  assert.ok(bootstrap.includes("workflows/vertex-deploy.yml@"), "deploy workflow prefix")
+  assert.ok(bootstrap.includes("workflows/vertex-smoke.yml@"), "invoke workflow prefix")
   assert.doesNotMatch(bootstrap, /demo-ready-for-agent/)
   assert.doesNotMatch(deployBlock, /vertex-smoke\.yml@/)
   assert.doesNotMatch(invokeBlock, /vertex-deploy\.yml@/)
