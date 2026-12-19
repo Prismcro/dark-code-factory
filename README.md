@@ -34,6 +34,8 @@ Operator env (via direnv / `.env`, not committed): Cloudflare + Supabase tokens,
 ```bash
 cp .env.example .env   # placeholders + defaults; fill real tokens
 direnv allow
+npm ci
+npm run build:pilot-worker
 cd infra
 tofu apply             # idempotent; empty secret TF_VARs leave live secrets alone
 ```

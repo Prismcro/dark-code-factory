@@ -1,5 +1,6 @@
 node_modules/
 infra/.memory/
+infra/.build/
 *.tfstate
 *.tfstate.*
 *.tfvars

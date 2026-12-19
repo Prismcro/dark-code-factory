@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { it } from "node:test"
 import worker from "../infra/worker.js"
@@ -13,6 +14,15 @@ it("keeps secret bindings and does not declare one", () => {
   const workerTf = readFileSync(new URL("../infra/worker.tf", import.meta.url), "utf8")
   assert.match(workerTf, /keep_bindings\s*=\s*\[\s*"secret_text"\s*\]/)
   assert.equal(workerTf.includes('type = "secret_text"'), false)
+})
+
+it("bundles scheduled and queue handlers without enabling unfinished dispatch", async () => {
+  execFileSync(process.execPath, ["--experimental-strip-types", "scripts/build-pilot-worker.ts"])
+  const { default: bundled } = await import("../infra/.build/worker.js")
+  assert.equal(typeof bundled.scheduled, "function")
+  assert.equal(typeof bundled.queue, "function")
+  await bundled.scheduled({}, {})
+  assert.equal((await bundled.fetch(new Request("https://factory.example/"))).status, 404)
 })
 
 it("enables vector without rotating the database password", () => {
