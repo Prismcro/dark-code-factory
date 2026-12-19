@@ -1,5 +1,11 @@
-import type { ParsedIssue } from "./parseIssue.ts"
 import type { ChatMessage } from "./provider.ts"
+
+export type WriterTask = {
+  description: string
+  doneWhen: string
+  allowedPaths: string[]
+  cmds: string[]
+}
 
 export function extractDiffs(modelText: string): string[] {
   const diffs: string[] = []
@@ -16,9 +22,8 @@ export function extractDiffs(modelText: string): string[] {
 }
 
 export function buildWriterMessages(
-  issue: ParsedIssue,
+  task: WriterTask,
   treeListing: string,
-  issueBody?: string,
 ): { system: string; messages: ChatMessage[] } {
   const system =
     "You are a code writer. Reply with one or more unified diffs in fenced ```diff blocks. " +
@@ -27,10 +32,10 @@ export function buildWriterMessages(
     {
       role: "user",
       content: [
-        issueBody ? `Issue body:\n${issueBody}` : "",
-        `Done when: ${issue.doneWhen}`,
-        `Allowed paths: ${issue.allowedPaths.join(", ")}`,
-        issue.cmds.length ? `Commands: ${issue.cmds.join("; ")}` : "",
+        `Task: ${task.description}`,
+        `Done when: ${task.doneWhen}`,
+        `Allowed paths: ${task.allowedPaths.join(", ")}`,
+        task.cmds.length ? `Commands: ${task.cmds.join("; ")}` : "",
         "Tree:",
         treeListing,
         "Emit a unified diff that implements Done when.",
