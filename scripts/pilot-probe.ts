@@ -1,3 +1,4 @@
+import { createActions, createGitHubApp, githubApiVersion } from "../src/pilot/actions.ts"
 import { createShopUp } from "../src/pilot/shopup.ts"
 
 function requireEnv(name: string): string {
@@ -7,7 +8,21 @@ function requireEnv(name: string): string {
 }
 
 async function main() {
-  if (process.argv[2] !== "shopup") throw new Error("Usage: pilot-probe.ts shopup")
+  if (process.argv[2] === "github") {
+    const repo = requireEnv("PILOT_FACTORY_REPO")
+    const branch = requireEnv("PILOT_FACTORY_BRANCH")
+    const github = createGitHubApp({ id: requireEnv("GITHUB_APP_ID"), privateKey: requireEnv("GITHUB_APP_PRIVATE_KEY") })
+    const actions = createActions({ repo, branch, github })
+    const base = await actions.base(repo)
+    if (base.branch !== branch) throw new Error("Configured factory workflow ref is not the GitHub default branch")
+    const runId = process.env.PILOT_ACTIONS_RUN_ID
+    const run = runId ? await actions.run(runId) : null
+    console.log(JSON.stringify({ repo, branch, apiVersion: githubApiVersion, run: run && {
+      id: run.id, actorId: run.actor.id, event: run.event, path: run.path, branch: run.head_branch, attempt: run.run_attempt,
+    }, dispatchResponseProbed: false, roleClaimsProbed: false }))
+    return
+  }
+  if (process.argv[2] !== "shopup") throw new Error("Usage: pilot-probe.ts shopup | github")
   const boardId = requireEnv("PILOT_SHOPUP_BOARD_ID")
   if (boardId === "103") throw new Error("Board 103 is not a pilot target")
   const shop = createShopUp({
