@@ -7,6 +7,8 @@ run "deploy_policy_from_models_file" {
     project_id                   = "proj-dev"
     environment                  = "dev"
     invoke_service_account_email = "invoke@proj-dev.iam.gserviceaccount.com"
+    state_bucket                 = "dcf-vertex-dev-state-proj-dev"
+    enable_vertex_model_org_policy = false
   }
 
   assert {

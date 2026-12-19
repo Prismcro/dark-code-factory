@@ -3,12 +3,10 @@ import { loadVertexModels, modelByName, responsesUrl } from "../src/vertex/inven
 import { checkVertexEnv } from "../src/vertex/env.ts"
 import { createVertexCompletion } from "../src/demo/vertexProvider.ts"
 import { isPolicyDenialEvidence } from "../src/vertex/modelValidation.ts"
+import { getGoogleAccessToken } from "../src/vertex/accessToken.ts"
 
-async function getGoogleAccessToken(): Promise<string> {
-  const { execFileSync } = await import("node:child_process")
-  return execFileSync("gcloud", ["auth", "application-default", "print-access-token"], {
-    encoding: "utf8",
-  }).trim()
+function orgPolicyProbeEnabled(): boolean {
+  return process.env.VERTEX_ENABLE_MODEL_ORG_POLICY?.trim().toLowerCase() === "true"
 }
 
 async function probe(
@@ -40,7 +38,10 @@ async function main(): Promise<void> {
   const writer = process.env.DCF_DEMO_WRITER_MODEL!.trim()
   const reviewer = process.env.DCF_DEMO_REVIEWER_MODEL!.trim()
   const models = loadVertexModels().models
-  const complete = createVertexCompletion({ environment, projectId, models }, getGoogleAccessToken)
+  const complete = createVertexCompletion(
+    { environment, projectId, models },
+    async () => getGoogleAccessToken(),
+  )
 
   for (const model of [writer, reviewer]) {
     const res = await probe(complete, model)
@@ -50,36 +51,42 @@ async function main(): Promise<void> {
     }
   }
 
-  const routeModel = modelByName(models, writer)!
-  const token = await getGoogleAccessToken()
-  const routeUrl = responsesUrl(routeModel, projectId)
-  const disallowedRes = await fetch(routeUrl, {
-    method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(120_000),
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "publishers/google/models/gemini-2.0-flash",
-      store: false,
-      input: [{ role: "user", content: "probe" }],
-    }),
-  })
-  const disallowedBody = await disallowedRes.text()
-  const policyEvidence =
-    isPolicyDenialEvidence(disallowedRes.status, disallowedBody, "marketplace entitlement") ||
-    (disallowedRes.status === 403 && !disallowedBody.toLowerCase().includes("entitlement"))
-  if (!policyEvidence && disallowedRes.status !== 400 && disallowedRes.status !== 404) {
-    console.error(
-      `disallowed model probe expected policy or routing denial (got HTTP ${disallowedRes.status})`,
+  if (orgPolicyProbeEnabled()) {
+    const routeModel = modelByName(models, writer)!
+    const token = getGoogleAccessToken()
+    const routeUrl = responsesUrl(routeModel, projectId)
+    const disallowedRes = await fetch(routeUrl, {
+      method: "POST",
+      redirect: "manual",
+      signal: AbortSignal.timeout(120_000),
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "publishers/google/models/gemini-2.0-flash",
+        store: false,
+        input: [{ role: "user", content: "probe" }],
+      }),
+    })
+    const disallowedBody = await disallowedRes.text()
+    const policyEvidence =
+      isPolicyDenialEvidence(disallowedRes.status, disallowedBody, "marketplace entitlement") ||
+      (disallowedRes.status === 403 && !disallowedBody.toLowerCase().includes("entitlement"))
+    if (!policyEvidence && disallowedRes.status !== 400 && disallowedRes.status !== 404) {
+      console.error(
+        `disallowed model probe expected policy or routing denial (got HTTP ${disallowedRes.status})`,
+      )
+      process.exit(1)
+    }
+    if (disallowedRes.ok) {
+      console.error("disallowed model probe unexpectedly succeeded")
+      process.exit(1)
+    }
+  } else {
+    console.log(
+      `vertex policy smoke: skipping disallowed-model probe (VERTEX_ENABLE_MODEL_ORG_POLICY not true; personal/solo GCP)`,
     )
-    process.exit(1)
-  }
-  if (disallowedRes.ok) {
-    console.error("disallowed model probe unexpectedly succeeded")
-    process.exit(1)
   }
   console.log(`vertex policy smoke ok (${environment})`)
 }

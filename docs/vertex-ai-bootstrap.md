@@ -2,10 +2,16 @@
 
 Operator runbook for per-environment managed Vertex inference (`dev`, `prod`).
 
+## Personal / solo GCP (no organization)
+
+Project-scoped `vertexai.allowedModels` org policy often **cannot** be created on personal accounts (`orgpolicy.policies.create` denied even as Owner). The deploy root defaults `enable_vertex_model_org_policy = false` so OpenTofu only enables the Vertex API and syncs GitHub vars. Allowlisting is enforced in-app (`config/vertex-models.json`) plus Marketplace entitlements. Smoke skips the disallowed-model org-policy probe unless you set GitHub variable `VERTEX_ENABLE_MODEL_ORG_POLICY=true` after enabling policy on a capable project.
+
+To turn cloud policy on later (Workspace / org-backed project): `TF_VAR_enable_vertex_model_org_policy=true` on **vertex-deploy**.
+
 ## Prerequisites (outside OpenTofu)
 
 - Google Cloud billing, projects, and Marketplace / publisher entitlements for `muse-ember-1.1` and `gpt-6.2-sol`
-- Publisher consent and any inherited org policy allowances
+- Publisher consent and any inherited org policy allowances (org-backed projects only)
 - `gh` authenticated to the factory repo with permission to manage **environment** variables
 - `gcloud` and `tofu` on the operator machine for bootstrap
 

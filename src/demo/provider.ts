@@ -100,10 +100,8 @@ async function completeVertex(req: CompleteRequest): Promise<CompleteResult> {
     throw new Error(`Vertex inference requires VERTEX_PROJECT_ID (${environment})`)
   }
   const getToken = async () => {
-    const { execFileSync } = await import("node:child_process")
-    return execFileSync("gcloud", ["auth", "print-access-token"], {
-      encoding: "utf8",
-    }).trim()
+    const { getGoogleAccessToken } = await import("../vertex/accessToken.ts")
+    return getGoogleAccessToken()
   }
   const vertexComplete = createVertexCompletion(
     { environment, projectId, models: loadVertexModels().models },

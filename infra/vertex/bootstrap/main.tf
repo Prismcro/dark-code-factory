@@ -105,12 +105,6 @@ resource "google_project_iam_member" "deploy_service_usage" {
   member  = "serviceAccount:${google_service_account.deploy.email}"
 }
 
-resource "google_project_iam_member" "deploy_orgpolicy" {
-  project = var.project_id
-  role    = "roles/orgpolicy.policyAdmin"
-  member  = "serviceAccount:${google_service_account.deploy.email}"
-}
-
 resource "google_project_iam_member" "invoke_aiplatform" {
   project = var.project_id
   role    = "roles/aiplatform.user"

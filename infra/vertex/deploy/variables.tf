@@ -16,6 +16,12 @@ variable "state_bucket" {
   description = "OpenTofu state bucket from bootstrap output"
 }
 
+variable "enable_vertex_model_org_policy" {
+  type        = bool
+  default     = false
+  description = "Set true when the GCP resource accepts project-scoped vertexai.allowedModels (many personal accounts do not)."
+}
+
 variable "models_config_path" {
   type    = string
   default = "../../../config/vertex-models.json"

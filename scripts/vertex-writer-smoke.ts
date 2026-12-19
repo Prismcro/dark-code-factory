@@ -4,15 +4,7 @@ import { createVertexCompletion } from "../src/demo/vertexProvider.ts"
 import { runTargetTestsInSandbox } from "../src/demo/targetSandbox.ts"
 import { loadVertexModels } from "../src/vertex/inventory.ts"
 import { checkVertexEnv } from "../src/vertex/env.ts"
-
-async function getGoogleAccessToken(): Promise<string> {
-  const { execFileSync } = await import("node:child_process")
-  return execFileSync(
-    "gcloud",
-    ["auth", "application-default", "print-access-token"],
-    { encoding: "utf8" },
-  ).trim()
-}
+import { getGoogleAccessToken } from "../src/vertex/accessToken.ts"
 
 async function main(): Promise<void> {
   const environment = process.env.GITHUB_ENVIRONMENT ?? process.env.VERTEX_ENVIRONMENT ?? "dev"
@@ -25,7 +17,7 @@ async function main(): Promise<void> {
   const writerModel = process.env.DCF_DEMO_WRITER_MODEL!.trim()
   const completeFn = createVertexCompletion(
     { environment, projectId, models: loadVertexModels().models },
-    getGoogleAccessToken,
+    async () => getGoogleAccessToken(),
   )
   const body = `### In plain words
 **Problem:** add a constant

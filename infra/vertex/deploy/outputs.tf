@@ -20,6 +20,10 @@ output "policy_predict_values" {
   value = local.policy_values
 }
 
+output "vertex_model_org_policy_enabled" {
+  value = var.enable_vertex_model_org_policy
+}
+
 output "github_environment_variables" {
   value = {
     VERTEX_PROJECT_ID             = var.project_id
