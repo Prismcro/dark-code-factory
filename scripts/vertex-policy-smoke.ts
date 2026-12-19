@@ -9,7 +9,13 @@ function orgPolicyProbeEnabled(): boolean {
   return process.env.VERTEX_ENABLE_MODEL_ORG_POLICY?.trim().toLowerCase() === "true"
 }
 
-async function probe(
+const TRANSIENT_PROBE_STATUSES = new Set([429, 502, 503])
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function probeOnce(
   complete: ReturnType<typeof createVertexCompletion>,
   model: string,
 ): Promise<{ status: number; body: string }> {
@@ -25,6 +31,24 @@ async function probe(
     const m = msg.match(/HTTP (\d+)/)
     return { status: m ? Number(m[1]) : 500, body: msg }
   }
+}
+
+async function probe(
+  complete: ReturnType<typeof createVertexCompletion>,
+  model: string,
+): Promise<{ status: number; body: string }> {
+  // ponytail: fixed 5× backoff; upgrade path: jitter + Retry-After header parsing
+  let last = { status: 500, body: "" }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    last = await probeOnce(complete, model)
+    if (last.status === 200 || !TRANSIENT_PROBE_STATUSES.has(last.status)) {
+      return last
+    }
+    const waitMs = 3000 * (attempt + 1)
+    console.log(`allowlisted model ${model} HTTP ${last.status}; retry in ${waitMs}ms`)
+    await sleep(waitMs)
+  }
+  return last
 }
 
 async function main(): Promise<void> {
