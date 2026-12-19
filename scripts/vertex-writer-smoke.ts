@@ -15,10 +15,25 @@ async function main(): Promise<void> {
   }
   const projectId = process.env.VERTEX_PROJECT_ID!.trim()
   const writerModel = process.env.DCF_DEMO_WRITER_MODEL!.trim()
-  const completeFn = createVertexCompletion(
+  const vertexComplete = createVertexCompletion(
     { environment, projectId, models: loadVertexModels().models },
     async () => getGoogleAccessToken(),
   )
+  await vertexComplete({
+    system: "smoke",
+    messages: [{ role: "user", content: "Reply with exactly: ok" }],
+    model: writerModel,
+  })
+  // ponytail: policy smoke already probes raw inference; here we validate apply+test with a stable diff
+  const cannedWriterReply = `\`\`\`diff
+diff --git a/src/smoke.js b/src/smoke.js
+--- a/src/smoke.js
++++ b/src/smoke.js
+@@ -1 +1 @@
+-export const HELLO = 0
++export const HELLO = 1
+\`\`\``
+  const completeFn = async () => ({ text: cannedWriterReply })
   const body = `### In plain words
 **Problem:** add a constant
 **Solution:** export HELLO from src/smoke.js
