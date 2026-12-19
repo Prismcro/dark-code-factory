@@ -83,6 +83,7 @@ begin
     where id = p_run and fence = p_fence and state = 'CLAIMED' and lease_until > now() for update;
   if not found then return null; end if;
   if held.data ? 'snapshotReservation' then return held.data->'snapshotReservation'; end if;
+  if p_reservation is null then return null; end if;
   update public.pilot_tickets set plan_version = plan_version + 1
     where task_id = held.task_id returning plan_version into version;
   p_reservation := p_reservation || jsonb_build_object('version', version);
