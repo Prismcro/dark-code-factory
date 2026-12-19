@@ -155,6 +155,25 @@ Worker script name: `dark-code-factory`. Bound by bootstrap; consumed by later W
 | **Where** | Cloudflare Worker secrets. |
 | **How used** | Later: Worker ShopUp API (list / claim / move tickets). |
 
+### Live pilot operator commands
+
+These settings are for `scripts/pilot-probe.ts shopup` and `scripts/pilot-seed.ts`.
+The probe makes read-only calls. The seed validates first; only `--apply` inserts
+the registry row. Use a disposable board and repo, not board 103.
+
+| Variable | Origin and use |
+| --- | --- |
+| `SHOPUP_ORIGIN`, `SHOPUP_WORKSPACE_ID`, `SHOPUP_TOKEN` | ShopUp workspace and dedicated factory token; origin defaults to `https://tasks.shopup.vip`. |
+| `PILOT_SHOPUP_BOARD_ID`, `PILOT_SHOPUP_TASK_ID` | Actual disposable ShopUp board ID and optional card ID for probing attachment bytes. |
+| `PILOT_FACTORY_OWNER`, `PILOT_FACTORY_REPO` | Approved GitHub owner and `owner/name` of the factory repository; seed only. |
+| `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | Existing factory GitHub App credentials, supplied to the seed process without logging; verify target installation. |
+| `SUPABASE_PROJECT_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Pilot Supabase project's HTTPS origin and service role key; required only for seed `--apply`. |
+| `PILOT_TEST_DB_URL` | Disposable local Postgres database URL, used for migration/integration tests. Omit for the lightweight test run. Never use a shared database for these tests. |
+
+Apply the committed intake migration before seeding. To verify the SQL against
+a fresh disposable database: `psql "$PILOT_TEST_DB_URL" -v ON_ERROR_STOP=1 -f infra/migrations/001_pilot_intake.sql`, then
+`node --experimental-strip-types --test test/pilot-run-store.test.ts`.
+
 #### `GITHUB_APP_PRIVATE_KEY`
 
 | | |
