@@ -2,7 +2,7 @@
 
 Date: 2026-11-16
 
-Status: draft
+Status: historical draft. For production-shaped F2/F3 and the first live run, see the [live ShopUp intake design](2026-12-19-shopup-live-intake-design.md). The fake attachments and dispatch below are test scaffolding only, not a live milestone.
 
 Parent: [2026-10-25-dcf-control-plane-design.md](2026-10-25-dcf-control-plane-design.md) (approved). Drawings: [docs/ARCHITECTURE.md](../../ARCHITECTURE.md) sheets 04, 05, 08, 14, 15, 17. Pure decision already shipped: [2026-10-31-claim-decision-design.md](2026-10-31-claim-decision-design.md). Registry contract: [2026-10-31-registry-contract-design.md](2026-10-31-registry-contract-design.md). If this file and the parent disagree, the parent wins.
 
