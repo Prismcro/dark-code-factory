@@ -8,7 +8,7 @@
 
 ### Triage labels
 
-Five triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). Real labels on GitHub Issues; `Triage:` description line on ShopUp. See `docs/agents/triage-labels.md`.
+Five triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). Record as `Triage: …` on ShopUp task descriptions (board 103). See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

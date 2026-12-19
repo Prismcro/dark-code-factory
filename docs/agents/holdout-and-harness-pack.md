@@ -12,6 +12,6 @@
 - Tasks live under `eval/harness-pack/tasks/`.
 - CI check name: `harness-pack`. Require that check on `main` once the workflow is live.
 - Ship on **holdout** split vs `baseline.json`. Do not bump baseline from train-only gains.
-- Add new regression cases as `split = "holdout"` by default (GitHub Issues queue for this-repo work during the narrow trial).
+- Add new regression cases as `split = "holdout"` by default (pick up `Triage: ready-for-agent` tasks on ShopUp board 103).
 
 See `eval/harness-pack/README.md` and `docs/superpowers/specs/2026-12-15-qa-no-regression-leverage-design.md`.
