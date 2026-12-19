@@ -166,6 +166,7 @@ the registry row. Use a disposable board and repo, not board 103.
 | `SHOPUP_ORIGIN`, `SHOPUP_WORKSPACE_ID`, `SHOPUP_TOKEN` | ShopUp workspace and dedicated factory token; origin defaults to `https://tasks.shopup.vip`. |
 | `PILOT_SHOPUP_BOARD_ID`, `PILOT_SHOPUP_TASK_ID` | Actual disposable ShopUp board ID and optional card ID for probing attachment bytes. |
 | `PILOT_FACTORY_OWNER`, `PILOT_FACTORY_REPO` | Approved GitHub owner and `owner/name` of the factory repository; seed only. |
+| `PILOT_FACTORY_BRANCH`, `PILOT_ACTIONS_RUN_ID` | GitHub factory default branch and optional existing pilot workflow run ID for `pilot-probe.ts github` (read-only). |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | Existing factory GitHub App credentials, supplied to the seed process without logging; verify target installation. |
 | `SUPABASE_PROJECT_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Pilot Supabase project's HTTPS origin and service role key; required only for seed `--apply`. |
 | `PILOT_TEST_DB_URL` | Disposable local Postgres database URL, used for migration/integration tests. Omit for the lightweight test run. Never use a shared database for these tests. |
@@ -180,6 +181,10 @@ by default. Set `enabled` to `"true"` only after F4 and the pilot preflight.
 Set `boardId`, `workspaceId`, `ready`, `inProgress`, `escalated`, `prOpen`, and
 `actorId` from the ShopUp pilot board and factory account, `owner` and
 `factoryRepo` from GitHub, and optionally `shopUpOrigin` from the ShopUp service.
+`factoryBranch` is the actual default branch on GitHub and `oidcAudience` is the
+HTTPS origin of the deployed Worker. Set `appActorId` only after independently
+verifying that GitHub attributes dispatches to the dedicated App actor ID; it
+permits provenance-checked fallback when the dispatch response is lost.
 `PILOT_QUEUE` is the OpenTofu-created Cloudflare queue binding. Cron ticks every
 two minutes; queue batches contain one task, with four retries 30 seconds apart
 and a dead-letter queue. Unstarted claims time out after 15 minutes; an

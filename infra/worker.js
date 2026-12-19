@@ -1,4 +1,6 @@
+import { createActions, createDispatchCoordinator, createGitHubApp } from "../src/pilot/actions.ts"
 import { createIntake } from "../src/pilot/intake.ts"
+import { createOidcVerifier, createRunApi } from "../src/pilot/run-api.ts"
 import { createRunStore, createSupabase } from "../src/pilot/run-store.ts"
 import { createShopUp } from "../src/pilot/shopup.ts"
 import { createSnapshotStorage, createSnapshotter } from "../src/pilot/snapshot.ts"
@@ -71,6 +73,36 @@ export function makeWorker(connect) {
         }
       }
     },
+  }
+}
+
+export function connectPilot(env, deps) {
+  const { config, shop, store, storage } = deps
+  const { factoryBranch, oidcAudience } = config
+  const audience = new URL(oidcAudience)
+  if (!factoryBranch || audience.protocol !== "https:" || audience.href !== `${audience.origin}/`) {
+    throw new Error("Pilot needs the factory default branch and Worker OIDC origin")
+  }
+  const settings = { repo: config.factoryRepo, branch: factoryBranch, boardId: config.boardId, appActorId: config.appActorId }
+  const github = createGitHubApp({
+    id: env.GITHUB_APP_ID, privateKey: env.GITHUB_APP_PRIVATE_KEY,
+    fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.timeout(15_000) }),
+  })
+  const actions = createActions({ ...settings, github })
+  const coordinator = createDispatchCoordinator(settings, store, actions)
+  return {
+    base: actions.base,
+    dispatch: coordinator.dispatch,
+    fetch: createRunApi({
+      settings,
+      store,
+      identity: createOidcVerifier({ audience: audience.origin }),
+      bind: coordinator.bindFirstAttempt,
+      async currentLane(intent) {
+        return (await shop.findTask(intent.boardId, intent.taskId))?.statusId ?? null
+      },
+      mint: github.mint, revoke: github.revoke, readSnapshot: storage.get,
+    }),
   }
 }
 

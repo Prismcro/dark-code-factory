@@ -32,19 +32,53 @@ language sql set search_path = '' as $$
   ) select exists (select 1 from changed);
 $$;
 
+create table public.pilot_job_tokens (
+  run_id uuid not null references public.pilot_runs(id),
+  token text not null,
+  expires_at timestamptz not null,
+  primary key (run_id, token)
+);
+alter table public.pilot_job_tokens enable row level security;
+revoke all on public.pilot_job_tokens from public;
+
+create function public.pilot_job_update(p_run uuid, p_actions text, p_expected text, p_seq integer, p_state text, p_patch jsonb)
+returns boolean language sql set search_path = '' as $$
+  with changed as (
+    update public.pilot_runs
+      set data = data || p_patch || jsonb_build_object('seq', p_seq + 1), state = p_state, updated_at = now()
+      where id = p_run and state = p_expected and data->>'actionsRunId' = p_actions
+        and coalesce((data->>'seq')::integer, 0) = p_seq and not (data ? 'stop')
+      returning id
+  ) select exists (select 1 from changed);
+$$;
+
+create function public.pilot_job_token(p_run uuid, p_actions text, p_state text, p_token text, p_expires timestamptz)
+returns boolean language plpgsql set search_path = '' as $$
+begin
+  perform 1 from public.pilot_runs where id = p_run and state = p_state
+    and data->>'actionsRunId' = p_actions and not (data ? 'stop' or data ? 'finishing') for update;
+  if not found then return false; end if;
+  insert into public.pilot_job_tokens(run_id, token, expires_at) values (p_run, p_token, p_expires) on conflict do nothing;
+  return true;
+end $$;
+
 revoke execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb),
-  public.pilot_bind_action(uuid,text,boolean) from public;
+  public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb),
+  public.pilot_job_token(uuid,text,text,text,timestamptz) from public;
 do $$
 declare r text;
 begin
   foreach r in array array['anon','authenticated'] loop
     if exists (select 1 from pg_roles where rolname = r) then
-      execute format('revoke execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb), public.pilot_bind_action(uuid,text,boolean) from %I', r);
+      execute format('revoke all on public.pilot_job_tokens from %I', r);
+      execute format('revoke execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb), public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb), public.pilot_job_token(uuid,text,text,text,timestamptz) from %I', r);
     end if;
   end loop;
   if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant select, insert, delete on public.pilot_job_tokens to service_role;
     grant execute on function public.pilot_begin_dispatch(uuid), public.pilot_record_dispatch(uuid,jsonb),
-      public.pilot_bind_action(uuid,text,boolean) to service_role;
+      public.pilot_bind_action(uuid,text,boolean), public.pilot_job_update(uuid,text,text,integer,text,jsonb),
+      public.pilot_job_token(uuid,text,text,text,timestamptz) to service_role;
   end if;
 end $$;
 
