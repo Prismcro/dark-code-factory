@@ -8,12 +8,12 @@ const repo = "owner/factory"
 const workflowRef = `${repo}/.github/workflows/shopup-pilot.yml@refs/heads/main`
 const audience = "https://worker.invalid"
 const id = "00000000-0000-4000-8000-000000000001"
-const intent: DispatchIntent = { runId: id, taskId: "21", boardId: "8", expectedLane: "6", repo: "owner/target",
+const intent: DispatchIntent = { runId: id, taskId: "21", boardId: "8", expectedLane: "6", repo: "owner/target", repoId: 456,
   baseBranch: "main", baseSha: "a".repeat(40), correlation: "dcf-id",
   snapshot: { version: 1, spec: "s", architecture: "p", originalArchitecture: "op", holdout: "h", gzip: null, ignoredHeading: false },
 }
 const candidate = { baseSha: intent.baseSha, headSha: "b".repeat(40), digest: "c".repeat(64) }
-const project = { boardId: "8", boardName: "target", repo: intent.repo, mergeSwitch: false, tokenCap: 200000,
+const project = { boardId: "8", boardName: "target", repo: intent.repo, repoId: 456, mergeSwitch: false, tokenCap: 200000,
   run: { setup: "npm ci", boot: "npm start", ready: { path: "/health", timeout_seconds: 30 }, env: {}, services: [], checks: [], holdout_checks: [] } }
 
 function fixture() {
@@ -81,8 +81,16 @@ test("publish_token_requires_verified_candidate_and_current_lane", async () => {
   assert.equal((await call("credentials", "publish", { candidate })).status, 409)
   setLane("6")
   assert.equal((await call("credentials", "publish", { candidate })).status, 200)
-  assert.deepEqual(minted, [["owner/target", { contents: "write", pull_requests: "write" }]])
+  assert.deepEqual(minted, [["owner/target", { contents: "write", pull_requests: "write" }, 456]])
   assert.deepEqual(row.data.publishIntent, candidate)
+})
+
+test("a case-equivalent factory repo never reaches target credential mint", async () => {
+  const { row, call, minted } = fixture()
+  row.data.dispatchIntent = { ...intent, repo: repo.toUpperCase() }
+  const response = await call("credentials")
+  assert.equal((await response.json()).error, "dispatch_intent_unavailable")
+  assert.deepEqual(minted, [])
 })
 
 test("OIDC verifier requires GitHub signature, issuer, audience, freshness and role", async () => {

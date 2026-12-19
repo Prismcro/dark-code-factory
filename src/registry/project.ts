@@ -41,7 +41,9 @@ export function acceptProject(
   if (!evidence.repo.appInstalled) return { ok: false, refusal: { code: "app_not_installed", repo: file.repo } }
   const expected = `${settings.owner}/${board.name}`
   if (file.repo !== expected) return { ok: false, refusal: { code: "pin_mismatch", repo: file.repo, expected } }
-  if (file.repo === settings.factoryRepo) return { ok: false, refusal: { code: "factory_repo", repo: file.repo } }
+  if (file.repo.toLowerCase() === settings.factoryRepo.toLowerCase()) {
+    return { ok: false, refusal: { code: "factory_repo", repo: file.repo } }
+  }
   return {
     ok: true,
     project: {

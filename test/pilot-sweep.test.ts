@@ -6,10 +6,11 @@ import type { RunRow } from "../src/pilot/run-store.ts"
 const now = new Date("2026-12-19T13:00:00Z")
 const published = { number: 42, url: "https://github.com/owner/pilot/pull/42", headSha: "verified" }
 
-function fixture(options: { state?: RunRow["state"]; published?: boolean; moved?: boolean; dead?: boolean; prior?: boolean; loseBacklink?: boolean; unowned?: boolean } = {}) {
+function fixture(options: { state?: RunRow["state"]; published?: boolean; moved?: boolean; dead?: boolean; prior?: boolean; loseBacklink?: boolean; unowned?: boolean; losePriorLink?: boolean } = {}) {
   const trace: string[] = []
   let lane = options.moved ? "3" : "6"
   let link = false
+  let priorLinked = false
   const row: RunRow = {
     id: "run", task_id: "21", board_id: "8", state: options.state ?? "CODE_GEN", data: {
       expectedLane: "6", heartbeat: "2026-12-19T12:15:00Z", actionsRunId: "101", executionRetries: 2,
@@ -31,7 +32,13 @@ function fixture(options: { state?: RunRow["state"]; published?: boolean; moved?
     async findTask() { return { id: "21", boardId: "8", statusId: lane } },
     async findPublished() { return options.published ? published : null },
     async restorePrior() { trace.push("restore-prior"); return options.unowned ? "needs_operator" : "restored" },
-    async setStatus(intent) { trace.push(`lane-${intent.to}`); lane = intent.to },
+    async priorLink() { return priorLinked ? "linked" : "needed" },
+    async addPriorLink() {
+      trace.push("prior-link")
+      priorLinked = true
+      if (options.losePriorLink) throw new Error("lost prior link response")
+    },
+    async setStatus(intent) { trace.push(`lane-${intent.to}`); lane = intent.to; return "applied" },
     async observeTransition() { return "unknown" },
     async findComment() { return link },
     async addComment() {
@@ -51,6 +58,17 @@ test("human_move_cancels_without_lane_rewrite", async () => {
   await f.sweep()
   assert.equal(f.row.state, "CANCELLED")
   assert.deepEqual(f.trace, ["stop-issuance", "cancel", "revoke", "comment"])
+})
+
+test("lost replacement backlink acknowledgement keeps the lock and is observed without re-posting", async () => {
+  const f = fixture({ state: "PUBLISH", published: true, dead: true, prior: true, losePriorLink: true })
+  await assert.rejects(f.sweep(), /lost prior link response/)
+  assert.equal(f.row.state, "PUBLISH")
+  assert.ok(!f.trace.includes("comment"))
+  await f.sweep()
+  assert.equal(f.row.state, "PR_OPEN")
+  assert.equal(f.trace.filter((entry) => entry === "prior-link").length, 1)
+  assert.ok(f.trace.indexOf("prior-link") < f.trace.indexOf("comment"))
 })
 
 test("silent_or_hung_run_uses_no_execution_retry", async () => {

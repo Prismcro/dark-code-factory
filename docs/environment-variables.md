@@ -31,7 +31,7 @@ Empty operator secret `TF_VAR_*` values **must not** clear Cloudflare secrets. C
 | **Who creates the PEM?** | **GitHub**, not the operator and not OpenTofu. GitHub mints the private key exactly once when the App is created via the [manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). |
 | **Where is it created?** | During `tofu apply`, `infra/github.tf` runs `infra/scripts/github-app.ts`. On first create (`infra/.memory/github_app_id` absent), the script opens a browser, posts `infra/app-manifest.json`, then calls `POST https://api.github.com/app-manifests/{code}/conversions`. The JSON response includes `pem`. The script immediately PUTs it to Cloudflare Worker secret `GITHUB_APP_PRIVATE_KEY`, briefly writes `infra/.memory/github_app_private_key.pem` (mode `0600`), and **deletes that file** after a successful factory-repo install (`recordFactoryInstall`). OpenTofu state does **not** store the PEM. |
 | **What is `TF_VAR_github_app_private_key` then?** | An **optional operator re-seed / rotate** input (OpenTofu `var.github_app_private_key`, default `""`). You only set it in `.env` when the live Worker secret must be replaced, or when install confirmation needs the PEM but the temp `.pem` file is already gone. Empty = leave the current Worker secret (checksum memory). |
-| **How is it used?** | (1) **Create path:** PEM from GitHub → `putWorkerSecret("GITHUB_APP_PRIVATE_KEY", …)` and temporary disk for install. (2) **Install path:** `privateKeyForInstall(TF_VAR_…, savedPrivateKey)` → signs App JWTs (`appJwt`) to read the App slug and list installation repos until `FACTORY_REPOSITORY` is included. (3) **Re-seed path:** non-empty `TF_VAR_…` → `infra/secrets.tf` checksum → `put-worker-secret.ts` → Worker secret. (4) **Later seams:** Worker reads `GITHUB_APP_PRIVATE_KEY` to mint installation tokens (credentials / dispatch); not used by the empty 404 Worker shell today. **Never** stored as a GitHub Actions secret. |
+| **How is it used?** | (1) **Create path:** PEM from GitHub → `putWorkerSecret("GITHUB_APP_PRIVATE_KEY", …)` and temporary disk for install. (2) **Install path:** `privateKeyForInstall(TF_VAR_…, savedPrivateKey)` → signs App JWTs (`appJwt`) to read the App slug and list installation repos until `FACTORY_REPOSITORY` is included. (3) **Re-seed path:** non-empty `TF_VAR_…` → `infra/secrets.tf` checksum → `put-worker-secret.ts` → Worker secret. (4) **Enabled pilot:** the Worker reads `GITHUB_APP_PRIVATE_KEY` to mint installation tokens for dispatch and phase-scoped credentials. **Never** stored as a GitHub Actions secret. |
 
 ---
 
@@ -184,6 +184,9 @@ by default. Set `enabled` to `"true"` only after F4 and the pilot preflight.
 Set `boardId`, `workspaceId`, `ready`, `inProgress`, `escalated`, `prOpen`, `architecture`, and
 `actorId` from the ShopUp pilot board and factory account, `owner` and
 `factoryRepo` from GitHub, and optionally `shopUpOrigin` from the ShopUp service.
+Seed with `node --experimental-strip-types scripts/pilot-seed.ts <registry-file> --apply`
+to pin GitHub's numeric target repository ID. Re-seed earlier pilot registrations
+that did not record this ID; the Worker refuses job credentials without it.
 `factoryBranch` is the actual default branch on GitHub and `oidcAudience` is the
 HTTPS origin of the deployed Worker. Set `appActorId` only after independently
 verifying that GitHub attributes dispatches to the dedicated App actor ID; it
@@ -195,6 +198,8 @@ ambiguous write remains recorded and single-flight until reconciled.
 The pilot target listens on port 3000 in an isolated Docker network. Its
 registry setup must work without network egress or real app credentials. Any
 declared service images are attached as `service-1`, `service-2`, and so on.
+Set `PILOT_TEST_DOCKER=1` for the opt-in local verifier integration test. It
+requires Docker and the `node:22-bookworm-slim` image.
 
 #### `GITHUB_APP_PRIVATE_KEY`
 

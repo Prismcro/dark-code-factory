@@ -8,7 +8,7 @@ import type { createShopUp, StatusIntent } from "./shopup.ts"
 export type IntakeMessage = { boardId: string; taskId: string; runId?: string }
 type Config = { enabled: boolean; boardId: string; owner: string; factoryRepo: string; ready: string; inProgress: string; escalated: string; actorId: string }
 export type DispatchIntent = {
-  runId: string; taskId: string; boardId: string; repo: string; expectedLane: string
+  runId: string; taskId: string; boardId: string; repo: string; repoId?: number; expectedLane: string
   baseBranch: string; baseSha: string; snapshot: SnapshotRefs; correlation: string
 }
 type WriteIntent = { status: StatusIntent; dispatch: DispatchIntent | null }
@@ -19,7 +19,7 @@ type Ports = {
   shop: Pick<ReturnType<typeof createShopUp>, "listReady" | "findTask" | "listAttachments" | "setStatus" | "observeTransition"> &
     { getBoard(boardId: string): Promise<Board | null> }
   freeze: ReturnType<typeof createSnapshotter>
-  base(repo: string): Promise<{ branch: string; sha: string }>
+  base(repo: string, repoId?: number): Promise<{ branch: string; sha: string }>
   enqueue(message: IntakeMessage): Promise<void>
   onDispatched(intent: DispatchIntent): Promise<void>
   now?: () => Date
@@ -50,11 +50,15 @@ export function createIntake(ports: Ports) {
     }
     const intent = { status, dispatch }
     if (!await store.advanceOwned(row, "CLAIMED", "CLAIMED", { statusIntent: intent })) return
-    await shop.setStatus(status, async () => {
+    const result = await shop.setStatus(status, async () => {
       if (!await store.advanceOwned(row, "CLAIMED", "CLAIMED", { statusPatchAcknowledged: true })) {
         throw new Error("Pilot claim ownership changed after ShopUp status write")
       }
     })
+    if (result === "lane_changed") {
+      await store.advanceOwned(row, "CLAIMED", "CANCELLED", { reason: "human_move_before_intake_write" })
+      return
+    }
     await finishWrite(row, intent)
   }
 
@@ -75,7 +79,8 @@ export function createIntake(ports: Ports) {
     async consume(message: IntakeMessage) {
       if (!enabled || message.boardId !== config.boardId || !/^[1-9]\d*$/.test(message.taskId)) return
       const project = await store.getProject(config.boardId)
-      if (!project || project.boardId !== config.boardId || project.mergeSwitch || project.repo === config.factoryRepo) return
+      if (!project || project.boardId !== config.boardId || project.mergeSwitch ||
+          project.repo.toLowerCase() === config.factoryRepo.toLowerCase()) return
       let row: RunRow | null
       if (message.runId) {
         const existing = await store.getRun(message.runId)
@@ -94,7 +99,10 @@ export function createIntake(ports: Ports) {
       if (pending) {
         const observation = await shop.observeTransition(pending.status)
         if (observation === "applied") await finishWrite(row, pending)
-        else await store.advanceOwned(row, "CLAIMED", "CLAIMED", { reconciliationRequired: true })
+        else await store.advanceOwned(row, "CLAIMED", "CLAIMED", {
+          reconciliationRequired: true,
+          reconciliationReason: row.data.statusPatchAcknowledged ? "status_note_unconfirmed" : "status_patch_unconfirmed",
+        })
         return
       }
       const task = await shop.findTask(config.boardId, row.task_id)
@@ -121,9 +129,9 @@ export function createIntake(ports: Ports) {
         return
       }
       if (decision.move !== "dispatch" || !frozen.ok) throw new Error(`Unexpected pilot claim move: ${decision.move}`)
-      const base = await ports.base(project.repo)
+      const base = await ports.base(project.repo, project.repoId)
       await startWrite(row, {
-        runId: row.id, taskId: row.task_id, boardId: row.board_id, repo: project.repo, expectedLane: config.inProgress,
+        runId: row.id, taskId: row.task_id, boardId: row.board_id, repo: project.repo, repoId: project.repoId, expectedLane: config.inProgress,
         baseBranch: base.branch, baseSha: base.sha, snapshot: frozen.refs, correlation: `dcf-${row.id}`,
       }, `Factory started the build.${frozen.refs.ignoredHeading ? " Holdout attachment takes precedence over Holdout when." : ""}`)
     },

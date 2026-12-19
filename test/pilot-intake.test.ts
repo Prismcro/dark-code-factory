@@ -7,7 +7,7 @@ import type { StatusIntent } from "../src/pilot/shopup.ts"
 const project = { boardId: "8", boardName: "pilot", repo: "owner/pilot", mergeSwitch: false, tokenCap: 200000,
   run: { setup: "npm ci", boot: "npm start", ready: { path: "/health", timeout_seconds: 30 }, env: {}, services: [], checks: [], holdout_checks: [] } }
 
-function fixture(options: { moved?: boolean; unpinned?: boolean; disabled?: boolean; outcome?: "ambiguous" | "applied"; duplicate?: boolean } = {}) {
+function fixture(options: { moved?: boolean; lateMove?: boolean; unpinned?: boolean; disabled?: boolean; outcome?: "ambiguous" | "applied"; duplicate?: boolean } = {}) {
   const messages: unknown[] = []
   const trace: string[] = []
   const row: RunRow = { id: "run", fence: "fence", task_id: "21", board_id: "8", state: "CLAIMED",
@@ -36,8 +36,10 @@ function fixture(options: { moved?: boolean; unpinned?: boolean; disabled?: bool
       async getBoard() { return { id: "8", name: options.unpinned ? "renamed" : "pilot" } },
       async listAttachments() { trace.push("attachments"); return [] },
       async setStatus(intent: StatusIntent) {
+        if (options.lateMove) return "lane_changed"
         trace.push(`status-${intent.to}`)
         if (options.outcome) throw new Error("response lost")
+        return "applied"
       },
       async observeTransition() { return options.outcome === "applied" ? "applied" : "unknown" },
     },
@@ -58,6 +60,14 @@ test("moved_after_listing_stops_before_attachment_io", async () => {
   const f = fixture({ moved: true })
   await f.intake.consume({ boardId: "8", taskId: "21" })
   assert.deepEqual(f.trace, ["released"])
+})
+
+test("definite no-write after rechecking the lane ends the claim without dispatch", async () => {
+  const f = fixture({ lateMove: true })
+  await f.intake.consume({ boardId: "8", taskId: "21" })
+  assert.equal(f.row.state, "CANCELLED")
+  assert.equal(f.row.data.reason, "human_move_before_intake_write")
+  assert.ok(!f.trace.some((entry) => entry.startsWith("status-") || entry.startsWith("dispatch-")))
 })
 
 test("pin_drift_never_retargets", async () => {

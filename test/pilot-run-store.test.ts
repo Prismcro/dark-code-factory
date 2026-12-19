@@ -52,6 +52,8 @@ run:
   assert.throws(() => acceptPilotSeed("pilot.yaml", yaml("103", "pilot", false), evidence("103", "pilot"), settings), /pilot board/)
   assert.throws(() => acceptPilotSeed("pilot.yaml", yaml("8", "pilot", true), evidence("8", "pilot"), settings), /merge/)
   assert.throws(() => acceptPilotSeed("factory.yaml", yaml("8", "factory", false), evidence("8", "factory"), settings), /factory_repo/)
+  assert.throws(() => acceptPilotSeed("factory.yaml", yaml("8", "factory", false), evidence("8", "factory"),
+    { ...settings, factoryRepo: "Owner/Factory" }), /factory_repo/)
 })
 
 test("store uses fenced RPC and preserves missing claims across HTTP", async () => {
