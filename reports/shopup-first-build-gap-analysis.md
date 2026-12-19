@@ -26,7 +26,7 @@ This report is evidence from the **post-rollback repository tree**. It does not 
 
 **Smallest next step:** Seed one accepted project via the registry contract (manual row or minimal sync) pointing at a throwaway target repo with the app installed.
 
-**Pass check:** `checkClaimPin` accepts the pinned repo for a Ready to Build ticket on that board; `acceptProject` still returns `factory_repo` for the factory repository itself.
+**Pass check:** `acceptProject` returns `factory_repo` for the factory repository; for a seeded non-factory target, an installation probe (GitHub App or PAT scoped to that repo) proves `contents` + Actions dispatch access; then `checkClaimPin` accepts the pinned repo for a Ready to Build ticket on that board.
 
 ## 2. Poll and claim durably
 
@@ -50,7 +50,7 @@ This report is evidence from the **post-rollback repository tree**. It does not 
 
 **Smallest next step:** Given a claimed task id, fetch attachments via ShopUp API and run `matchTicketFiles` on real names; persist paths or object storage keys on the claim row.
 
-**Pass check:** Missing or unreadable required attachments escalate with a ShopUp comment; valid pairs proceed to dispatch.
+**Pass check:** Missing, ambiguous, or unreadable required attachments release the claim, move the task to an escalated ShopUp status with a status-change note (per control-plane intake rules), and **never** dispatch; valid spec + plan pairs proceed to dispatch.
 
 ## 4. Dispatch and bind one Actions run
 
@@ -62,7 +62,7 @@ This report is evidence from the **post-rollback repository tree**. It does not 
 
 **Smallest next step:** Design F4 workflow inputs from claim row + stored spec/plan paths; implement dispatch from Worker with idempotency key = claim id.
 
-**Pass check:** Replay does not start a second run; wrong workflow/ref/run identity is rejected; operator can open one Actions URL tied to the ShopUp task.
+**Pass check:** One authoritative **build** per claim: store the dispatched `workflow_run` id when the API returns it; if dispatch is accepted but the Worker loses the response, reconcile via the GitHub API before retrying (duplicate dispatch may create extra runs, but only the bound run id may mutate target state). Wrong workflow/ref/run identity is rejected; operator can open one Actions URL tied to the ShopUp task.
 
 ## 5. Build, verify, publish, link back
 

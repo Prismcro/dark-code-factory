@@ -34,7 +34,7 @@ test("smoke_ok_without_provider_activation_var", () => {
 })
 
 test("smoke_lists_each_missing_role_or_wif", () => {
-  const env = {
+  const base = {
     VERTEX_PROJECT_ID: "proj-dev",
     VERTEX_INVOKE_WIF_PROVIDER:
       "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
@@ -42,9 +42,19 @@ test("smoke_lists_each_missing_role_or_wif", () => {
     VERTEX_LOCATION: "global",
     VERTEX_RESPONSES_BASE_URL:
       "https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/openai/v1",
+    DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
     DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
   }
-  assert.deepEqual(checkVertexEnv("smoke", "dev", env), ["DCF_DEMO_WRITER_MODEL"])
+  assert.deepEqual(checkVertexEnv("smoke", "dev", { ...base, DCF_DEMO_WRITER_MODEL: "" }), [
+    "DCF_DEMO_WRITER_MODEL",
+  ])
+  assert.deepEqual(checkVertexEnv("smoke", "dev", { ...base, DCF_DEMO_REVIEWER_MODEL: "UNSET" }), [
+    "DCF_DEMO_REVIEWER_MODEL",
+  ])
+  assert.deepEqual(
+    checkVertexEnv("smoke", "dev", { ...base, VERTEX_INVOKE_WIF_PROVIDER: undefined }),
+    ["VERTEX_INVOKE_WIF_PROVIDER"],
+  )
 })
 
 test("missingBlankUnset_listsEveryBadKey", () => {
