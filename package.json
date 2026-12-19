@@ -7,8 +7,7 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.ts test/demo/*.test.ts",
-    "harness-pack": "node --experimental-strip-types eval/harness-pack/bin/run-pack.mjs",
-    "demo:harness": "node --experimental-strip-types scripts/demo-harness.ts"
+    "harness-pack": "node --experimental-strip-types eval/harness-pack/bin/run-pack.mjs"
   },
   "dependencies": {
     "yaml": "2.9.1"

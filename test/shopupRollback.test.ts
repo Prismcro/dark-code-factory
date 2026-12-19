@@ -1,0 +1,118 @@
+import assert from "node:assert/strict"
+import { readFileSync, readdirSync } from "node:fs"
+import { join } from "node:path"
+import test from "node:test"
+import { parse as parseYaml } from "yaml"
+import {
+  CANNED_HELLO_DIFF,
+  runSyntheticWriterSmoke,
+} from "../src/demo/syntheticWriterSmoke.ts"
+import { buildWriterMessages, type WriterTask } from "../src/demo/writer.ts"
+import { runWriterOnce } from "../src/demo/runWriter.ts"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { execSync } from "node:child_process"
+
+const repoRoot = join(import.meta.dirname, "..")
+
+function readText(rel: string): string {
+  return readFileSync(join(repoRoot, rel), "utf8")
+}
+
+test("workflows_have_no_issue_demo_triggers", () => {
+  const dir = join(repoRoot, ".github/workflows")
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".yml") && !name.endsWith(".yaml")) continue
+    const doc = parseYaml(readFileSync(join(dir, name), "utf8")) as Record<string, unknown>
+    const on = doc.on as Record<string, unknown> | undefined
+    assert.ok(!on?.issues, `${name} must not use issues trigger`)
+    const dispatch = on?.workflow_dispatch as { inputs?: Record<string, unknown> } | undefined
+    assert.ok(!dispatch?.inputs?.issue_number, `${name} must not accept issue_number`)
+    const raw = readFileSync(join(dir, name), "utf8")
+    assert.ok(!raw.includes("issues: write"), `${name} must not request issues: write`)
+    assert.ok(!raw.includes("demo-harness.ts"), `${name} must not call demo-harness`)
+    assert.ok(!raw.includes("demo-ready-for-agent"), `${name} must not reference demo-ready-for-agent`)
+  }
+})
+
+test("package_json_has_no_demo_harness_script", () => {
+  const pkg = JSON.parse(readText("package.json")) as { scripts?: Record<string, string> }
+  assert.ok(!pkg.scripts?.["demo:harness"], "demo:harness script must be removed")
+})
+
+test("retained_ci_and_smoke_workflows_still_present", () => {
+  const demoCi = readText(".github/workflows/demo-ci.yml")
+  assert.match(demoCi, /npm test/)
+  assert.match(demoCi, /vertex-validate-models/)
+  assert.match(readText(".github/workflows/harness-pack.yml"), /npm run harness-pack/)
+  assert.match(readText(".github/workflows/vertex-smoke.yml"), /vertex-writer-smoke/)
+})
+
+test("buildWriterMessages_includes_task_and_acceptance", () => {
+  const task: WriterTask = {
+    description: "Add greeting export",
+    doneWhen: "npm test passes",
+    allowedPaths: ["src/**"],
+    cmds: ["npm test"],
+  }
+  const { messages } = buildWriterMessages(task, "src/a.js")
+  const content = messages[0]!.content
+  assert.match(content, /Add greeting export/)
+  assert.match(content, /npm test passes/)
+})
+
+test("runWriterOnce_rejects_out_of_scope_diff_before_tests", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dcf-writer-scope-"))
+  execSync("git init", { cwd: root })
+  execSync('git config user.email "t@example.com"', { cwd: root })
+  execSync('git config user.name "t"', { cwd: root })
+  fs.mkdirSync(path.join(root, "src"), { recursive: true })
+  fs.writeFileSync(path.join(root, "src", "a.js"), "export const a = 1\n")
+  execSync("git add -A && git commit -m init", { cwd: root })
+  let testCalls = 0
+  const r = await runWriterOnce({
+    task: {
+      description: "touch src only",
+      doneWhen: "ok",
+      allowedPaths: ["src/**"],
+      cmds: ["npm test"],
+    },
+    worktree: root,
+    maxRounds: 1,
+    completeFn: async () => ({
+      text: "```diff\n--- /dev/null\n+++ b/outside.js\n@@ -0,0 +1 @@\n+export const x = 1\n```",
+    }),
+    runTests: () => {
+      testCalls++
+      return { ok: true, output: "" }
+    },
+  })
+  assert.equal(r.ok, false)
+  assert.equal(testCalls, 0)
+})
+
+test("runSyntheticWriterSmoke_applies_patch_and_runs_cmds", async () => {
+  let seenCmds: string[] = []
+  const result = await runSyntheticWriterSmoke(
+    "stub",
+    (worktree, cmds) => {
+      seenCmds = cmds
+      const hello = readFileSync(path.join(worktree, "src", "smoke.js"), "utf8")
+      assert.match(hello, /HELLO = 1/)
+      return { ok: true, output: "" }
+    },
+    async () => ({ text: CANNED_HELLO_DIFF }),
+  )
+  assert.equal(result.ok, true)
+  assert.deepEqual(seenCmds, ["npm test"])
+})
+
+test("runSyntheticWriterSmoke_fails_when_runner_fails", async () => {
+  const result = await runSyntheticWriterSmoke(
+    "stub",
+    () => ({ ok: false, output: "sandbox failed" }),
+    async () => ({ text: CANNED_HELLO_DIFF }),
+  )
+  assert.equal(result.ok, false)
+})

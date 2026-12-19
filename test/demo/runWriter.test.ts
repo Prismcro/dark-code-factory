@@ -24,35 +24,31 @@ function tempGit(): string {
 test("runWriterOnce_applies_stub_diff_inside_allowed", async () => {
   process.env.DCF_DEMO_PROVIDER = "stub"
   const root = tempGit()
-  const body = `### In plain words
-**Problem:** x
-**Solution:** y
-**Done when:** tests pass
-
-Allowed paths: src/**, test/**
-
-cmd: npm test
-`
-  const r = await runWriterOnce({ issueBody: body, worktree: root, maxRounds: 3 })
+  const r = await runWriterOnce({
+    task: {
+      description: "add stub module",
+      doneWhen: "tests pass",
+      allowedPaths: ["src/**", "test/**"],
+      cmds: ["npm test"],
+    },
+    worktree: root,
+    maxRounds: 3,
+  })
   assert.equal(r.ok, true)
   assert.ok(fs.existsSync(path.join(root, "src", "dcf_stub.js")))
 })
 
 test("runWriterOnce_managed_usesInjectedDeps", async () => {
   const root = tempGit()
-  const body = `### In plain words
-**Problem:** x
-**Solution:** y
-**Done when:** tests pass
-
-Allowed paths: src/**
-
-cmd: npm test
-`
   let completeCalls = 0
   let testCalls = 0
   const r = await runWriterOnce({
-    issueBody: body,
+    task: {
+      description: "inject file",
+      doneWhen: "tests pass",
+      allowedPaths: ["src/**"],
+      cmds: ["npm test"],
+    },
     worktree: root,
     maxRounds: 1,
     completeFn: async () => {

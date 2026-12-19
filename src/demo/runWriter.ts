@@ -1,15 +1,20 @@
 import fs from "node:fs"
 import path from "node:path"
-import { parseIssueBody } from "./parseIssue.ts"
 import { applyUnifiedDiff } from "./applyDiff.ts"
-import { complete, resolveDemoModel, type CompleteRequest, type CompleteResult } from "./provider.ts"
-import { runTargetTestsOnHost } from "./targetSandbox.ts"
-import { buildWriterMessages, extractDiffs } from "./writer.ts"
+import { complete, type CompleteRequest, type CompleteResult, resolveDemoModel } from "./provider.ts"
 import { pickTestCommand } from "./cmdAllowlist.ts"
+import { runTargetTestsOnHost } from "./targetSandbox.ts"
+import { buildWriterMessages, extractDiffs, type WriterTask } from "./writer.ts"
 
 export type RunWriterResult =
   | { ok: true; files: string[] }
   | { ok: false; reason: string }
+
+function validateTask(task: WriterTask): RunWriterResult | null {
+  if (!task.doneWhen.trim()) return { ok: false, reason: "missing Done when" }
+  if (task.allowedPaths.length === 0) return { ok: false, reason: "missing Allowed paths" }
+  return null
+}
 
 function listTree(root: string): string {
   const out: string[] = []
@@ -29,26 +34,23 @@ function listTree(root: string): string {
 }
 
 export async function runWriterOnce(opts: {
-  issueBody: string
+  task: WriterTask
   worktree: string
   maxRounds: number
   model?: string
   completeFn?: (req: CompleteRequest) => Promise<CompleteResult>
   runTests?: (worktree: string, cmds: string[]) => { ok: boolean; output: string }
 }): Promise<RunWriterResult> {
+  const invalid = validateTask(opts.task)
+  if (invalid) return invalid
   const completeFn = opts.completeFn ?? complete
   const runTests =
     opts.runTests ??
     ((worktree, cmds) => runTargetTestsOnHost(worktree, pickTestCommand(cmds)))
-  const parsed = parseIssueBody(opts.issueBody)
-  if (!parsed.ok) return { ok: false, reason: parsed.reason }
+  const task = opts.task
   const allFiles: string[] = []
   for (let round = 0; round < opts.maxRounds; round++) {
-    const { system, messages } = buildWriterMessages(
-      parsed,
-      listTree(opts.worktree),
-      opts.issueBody,
-    )
+    const { system, messages } = buildWriterMessages(task, listTree(opts.worktree))
     const { text } = await completeFn({
       system,
       messages,
@@ -59,11 +61,11 @@ export async function runWriterOnce(opts: {
       return { ok: false, reason: "model returned no diff" }
     }
     for (const diff of diffs) {
-      const applied = applyUnifiedDiff(opts.worktree, diff, parsed.allowedPaths)
+      const applied = applyUnifiedDiff(opts.worktree, diff, task.allowedPaths)
       if (!applied.ok) return applied
       allFiles.push(...applied.files)
     }
-    const test = runTests(opts.worktree, parsed.cmds)
+    const test = runTests(opts.worktree, task.cmds)
     if (test.ok) return { ok: true, files: allFiles }
     if (round === opts.maxRounds - 1) {
       return { ok: false, reason: `tests failed after ${opts.maxRounds} rounds: ${test.output}` }
