@@ -4,7 +4,7 @@ import { runReviewReworkLoop } from "../../src/demo/reviewLoop.ts"
 
 test("review_rework_alternates_reviewer_then_writer_models", async () => {
   const writerModel = "muse-ember-1.1"
-  const reviewerModel = "gpt-6.2-sol"
+  const reviewerModel = "gemini-3.7-flash"
   const sequence: string[] = []
   const r = await runReviewReworkLoop({
     maxReworkRounds: 2,

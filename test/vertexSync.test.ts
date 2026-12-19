@@ -16,7 +16,7 @@ const FULL: Record<string, string> = {
   VERTEX_STATE_BUCKET: "state-dev",
   DCF_DEMO_PROVIDER: "vertex",
   DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
-  DCF_DEMO_REVIEWER_MODEL: "gpt-6.2-sol",
+  DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
 }
 
 function memGh() {

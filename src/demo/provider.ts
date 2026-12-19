@@ -63,7 +63,7 @@ export function resolveDemoModel(role: DemoModelRole): string {
           : process.env.DCF_DEMO_REVIEWER_MODEL
       const picked = roleVar?.trim()
       if (picked) return picked
-      return role === "writer" ? "muse-ember-1.1" : "gpt-6.2-sol"
+      return role === "writer" ? "muse-ember-1.1" : "gemini-3.7-flash"
     }
     default:
       throw new Error(`unknown DCF_DEMO_PROVIDER: ${provider}`)

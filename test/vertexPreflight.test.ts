@@ -29,7 +29,7 @@ test("missingBlankUnset_listsEveryBadKey", () => {
     VERTEX_INVOKE_SERVICE_ACCOUNT: "invoke@p.iam.gserviceaccount.com",
     VERTEX_INVOKE_WIF_PROVIDER: "projects/1/locations/global/workloadIdentityPools/p/providers/gh-invoke",
     DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
-    DCF_DEMO_REVIEWER_MODEL: "gpt-6.2-sol",
+    DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
     DCF_DEMO_PROVIDER: "vertex",
   }
   const bad = checkVertexEnv("live", "dev", env)

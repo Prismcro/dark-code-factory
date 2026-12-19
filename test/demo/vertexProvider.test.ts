@@ -58,6 +58,37 @@ test("vertexProvider_responsesText_andExactUrl", async () => {
   assert.match(seenUrl, /publishers\/meta/)
 })
 
+test("vertexProvider_generateContent_gemini", async () => {
+  let seenUrl = ""
+  const complete = createVertexCompletion(
+    {
+      environment: "dev",
+      projectId: "proj-x",
+      models,
+      fetchImpl: async (url, init) => {
+        seenUrl = String(url)
+        const body = JSON.parse(String(init?.body))
+        assert.ok(body.systemInstruction)
+        assert.equal(body.contents[0].role, "user")
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: "review ok" }] } }],
+          }),
+          { status: 200 },
+        )
+      },
+    },
+    async () => "tok",
+  )
+  const r = await complete({
+    system: "reviewer",
+    messages: [{ role: "user", content: "diff" }],
+    model: "gemini-3.7-flash",
+  })
+  assert.equal(r.text, "review ok")
+  assert.match(seenUrl, /gemini-3\.7-flash:generateContent/)
+})
+
 test("vertexProvider_httpError_noBodyLeak", async () => {
   const complete = createVertexCompletion(
     {
@@ -74,7 +105,7 @@ test("vertexProvider_httpError_noBodyLeak", async () => {
       complete({
         system: "s",
         messages: [],
-        model: "gpt-6.2-sol",
+        model: "gemini-3.7-flash",
       }),
     (e: Error) => {
       assert.match(e.message, /HTTP 403/)

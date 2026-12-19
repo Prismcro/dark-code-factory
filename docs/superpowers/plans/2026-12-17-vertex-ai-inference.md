@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Vertex only; initial exact names `muse-ember-1.1` and `gpt-6.2-sol`, both using `global`; Ember writes and reworks, Sol reviews. No dedicated endpoint resource, proxy, fallback provider, or changes to target repos for LLM access.
+- Vertex only; `muse-ember-1.1` and `gemini-3.7-flash` (reviewer), both `global`; Ember writes/reworks, Gemini 3.7 Flash reviews via `generateContent`. No dedicated endpoint resource, proxy, fallback provider, or changes to target repos for LLM access.
 - Distinct `dev` and `prod` projects, identities, GitHub environments, and private, versioned state. Existing root `infra/` and its App bootstrap stay unchanged. Operator handles billing, Marketplace procurement, publisher consent, and inherited policy restrictions. Do not silently override those restrictions.
 - Use short-lived OIDC/WIF credentials only. Never log or output keys, bearer tokens, prompts, or raw provider errors. Only trusted jobs can mint credentials; generated commands cannot reach those jobs' credentials or host metadata.
 - A live run fails on absent, empty, whitespace-only, `UNSET`, or invalid required configuration. The annotation states environment, affected keys, and remediation. `stub` is an explicit offline test choice only.

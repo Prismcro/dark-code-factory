@@ -10,13 +10,14 @@
       "policy_predict": "publishers/meta/models/muse-ember-1.1:predict"
     },
     {
-      "name": "gpt-6.2-sol",
-      "publisher": "openai",
-      "canonical_id": "gpt-6.2-sol",
+      "name": "gemini-3.7-flash",
+      "publisher": "google",
+      "canonical_id": "google/gemini-3.7-flash",
       "location": "global",
+      "inference_api": "generateContent",
       "responses_host": "aiplatform.googleapis.com",
-      "responses_path": "/v1/projects/{project_id}/locations/global/publishers/openai/v1/responses",
-      "policy_predict": "publishers/openai/models/gpt-6.2-sol:predict"
+      "responses_path": "/v1/projects/{project_id}/locations/global/publishers/google/models/gemini-3.7-flash:generateContent",
+      "policy_predict": "publishers/google/models/gemini-3.7-flash:predict"
     }
   ]
 }

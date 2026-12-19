@@ -1,5 +1,10 @@
 import type { CompleteRequest, CompleteResult } from "./provider.ts"
-import { modelByName, responsesUrl, type VertexModelRecord } from "../vertex/inventory.ts"
+import {
+  modelByName,
+  responsesUrl,
+  type VertexInferenceApi,
+  type VertexModelRecord,
+} from "../vertex/inventory.ts"
 
 export type VertexCompletionConfig = {
   environment: string
@@ -29,6 +34,27 @@ function extractResponsesText(data: unknown): string {
   return parts.join("\n")
 }
 
+function inferenceApi(model: VertexModelRecord): VertexInferenceApi {
+  return model.inference_api ?? "responses"
+}
+
+function extractGenerateContentText(data: unknown): string {
+  if (!data || typeof data !== "object") return ""
+  const candidates = (data as { candidates?: unknown }).candidates
+  if (!Array.isArray(candidates) || !candidates[0]) return ""
+  const content = (candidates[0] as { content?: { parts?: unknown } }).content
+  const parts = content?.parts
+  if (!Array.isArray(parts)) return ""
+  return parts
+    .map((p) =>
+      p && typeof p === "object" && typeof (p as { text?: string }).text === "string"
+        ? (p as { text: string }).text
+        : "",
+    )
+    .filter(Boolean)
+    .join("\n")
+}
+
 export function createVertexCompletion(
   config: VertexCompletionConfig,
   getAccessToken: () => Promise<string>,
@@ -53,6 +79,27 @@ export function createVertexCompletion(
       throw new Error(`Vertex invalid responses URL for ${modelId} (${config.environment})`)
     }
     const token = await getAccessToken()
+    const api = inferenceApi(model)
+    const body =
+      api === "generateContent"
+        ? JSON.stringify({
+            systemInstruction: { parts: [{ text: req.system }] },
+            contents: req.messages.map((m) => ({
+              role: m.role === "assistant" ? "model" : "user",
+              parts: [{ text: m.content }],
+            })),
+          })
+        : JSON.stringify({
+            model: modelId,
+            store: false,
+            input: [
+              { role: "system", content: req.system },
+              ...req.messages.map((m) => ({
+                role: m.role === "assistant" ? "assistant" : "user",
+                content: m.content,
+              })),
+            ],
+          })
     const res = await fetchFn(url, {
       method: "POST",
       redirect: "manual",
@@ -61,17 +108,7 @@ export function createVertexCompletion(
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        model: modelId,
-        store: false,
-        input: [
-          { role: "system", content: req.system },
-          ...req.messages.map((m) => ({
-            role: m.role === "assistant" ? "assistant" : "user",
-            content: m.content,
-          })),
-        ],
-      }),
+      body,
     })
     if (res.status >= 300 && res.status < 400) {
       throw new Error(
@@ -84,7 +121,8 @@ export function createVertexCompletion(
       )
     }
     const data = (await res.json()) as unknown
-    const text = extractResponsesText(data)
+    const text =
+      api === "generateContent" ? extractGenerateContentText(data) : extractResponsesText(data)
     if (!text.trim()) {
       throw new Error(`Vertex ${modelId} returned empty output (${config.environment})`)
     }

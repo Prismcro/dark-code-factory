@@ -30,7 +30,7 @@ test("parseTofuGithubMap_nested_value", () => {
 test("validateOutputsForEnvironment_matches_config", () => {
   const map = {
     DCF_DEMO_WRITER_MODEL: "muse-ember-1.1",
-    DCF_DEMO_REVIEWER_MODEL: "gpt-6.2-sol",
+    DCF_DEMO_REVIEWER_MODEL: "gemini-3.7-flash",
     VERTEX_LOCATION: "global",
   }
   assert.deepEqual(validateOutputsForEnvironment("dev", map), [])

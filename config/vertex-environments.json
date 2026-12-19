@@ -6,13 +6,13 @@
       "github_environment": "dev",
       "vertex_location": "global",
       "writer_model": "muse-ember-1.1",
-      "reviewer_model": "gpt-6.2-sol"
+      "reviewer_model": "gemini-3.7-flash"
     },
     "prod": {
       "github_environment": "prod",
       "vertex_location": "global",
       "writer_model": "muse-ember-1.1",
-      "reviewer_model": "gpt-6.2-sol"
+      "reviewer_model": "gemini-3.7-flash"
     }
   }
 }
