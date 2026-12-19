@@ -163,7 +163,6 @@ test("active_guidance_is_shopup_only", () => {
 
 test("vertex_wif_trust_separates_deploy_and_invoke", () => {
   const bootstrap = readText("infra/vertex/bootstrap/main.tf")
-  assert.doesNotMatch(bootstrap, /demo-ready-for-agent/)
   const deployBlock = bootstrap.slice(
     bootstrap.indexOf('resource "google_iam_workload_identity_pool_provider" "github_deploy"'),
     bootstrap.indexOf('resource "google_iam_workload_identity_pool_provider" "github_invoke"'),
@@ -182,9 +181,10 @@ test("vertex_wif_trust_separates_deploy_and_invoke", () => {
     invokeBlock.includes("${local.invoke_workflow_condition}"),
     "invoke provider must use invoke workflow condition local",
   )
-  assert.match(deployBlock, /vertex-deploy\.yml@/)
+  assert.match(bootstrap, /deploy_workflow_prefix = ".*vertex-deploy\.yml@"/)
+  assert.match(bootstrap, /invoke_workflow_prefix = ".*vertex-smoke\.yml@"/)
+  assert.doesNotMatch(bootstrap, /demo-ready-for-agent/)
   assert.doesNotMatch(deployBlock, /vertex-smoke\.yml@/)
-  assert.match(invokeBlock, /vertex-smoke\.yml@/)
   assert.doesNotMatch(invokeBlock, /vertex-deploy\.yml@/)
   assert.match(deployBlock, /repo_env_condition/)
   assert.match(invokeBlock, /repo_env_condition/)
