@@ -1,7 +1,9 @@
 # ShopUp first-build gap analysis
 
-**Date:** 2026-12-19  
-**Scope:** After removing GitHub Issues as queue/trigger ([rollback design](../docs/superpowers/specs/2026-12-19-shopup-only-factory-design.md)).  
+**Date:** 2026-12-19
+
+**Scope:** After removing GitHub Issues as queue/trigger ([rollback design](../docs/superpowers/specs/2026-12-19-shopup-only-factory-design.md)).
+
 **Milestone:** One ShopUp task → one bound Actions run → tested code diff → PR awaiting human review → link back on the ShopUp task.
 
 This report is evidence from the **post-rollback repository tree**. It does not claim a live build ran.
