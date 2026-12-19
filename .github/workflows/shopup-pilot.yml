@@ -41,3 +41,51 @@ jobs:
           path: ${{ runner.temp }}/pilot-bundle/
           if-no-files-found: error
           retention-days: 7
+  verify:
+    needs: build
+    environment: shopup-pilot-verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-candidate
+          path: ${{ runner.temp }}/pilot-bundle/
+      - run: node --experimental-strip-types scripts/pilot-job.ts verify "$RUNNER_TEMP/pilot-bundle"
+        env:
+          PILOT_RUN_ID: ${{ inputs.run_id }}
+          PILOT_WORKER_URL: ${{ vars.PILOT_WORKER_URL }}
+  publish:
+    needs: verify
+    environment: shopup-pilot-publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-candidate
+          path: ${{ runner.temp }}/pilot-bundle/
+      - run: node --experimental-strip-types scripts/pilot-job.ts publish "$RUNNER_TEMP/pilot-bundle"
+        env:
+          PILOT_RUN_ID: ${{ inputs.run_id }}
+          PILOT_WORKER_URL: ${{ vars.PILOT_WORKER_URL }}

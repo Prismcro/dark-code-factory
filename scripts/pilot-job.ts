@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { gunzipSync } from "node:zlib"
@@ -7,11 +7,17 @@ import { completeAnthropic } from "../src/demo/provider.ts"
 import { parseReviewDecision } from "../src/demo/reviewer.ts"
 import { buildWriterMessages, extractDiffs } from "../src/demo/writer.ts"
 import { parseHoldoutLines, validateHoldoutCommands } from "../src/holdout/commands.ts"
+import { githubApiVersion } from "../src/pilot/actions.ts"
 import { buildCandidate } from "../src/pilot/build.ts"
 import type { PlanGap } from "../src/pilot/build.ts"
 import { branchName, checkoutTarget, digestBundle, exportTree, git, makeJobClient, required } from "../src/pilot/job-client.ts"
 import { checkPaths } from "../src/pilot/path-gate.ts"
+import { publishCandidate } from "../src/pilot/publish.ts"
+import type { PilotPull } from "../src/pilot/publish.ts"
+import { sameCandidate } from "../src/pilot/run-api.ts"
+import type { CandidateIdentity } from "../src/pilot/run-api.ts"
 import { withPilotTarget } from "../src/pilot/target-runtime.ts"
+import { verifyCandidate } from "../src/pilot/verify.ts"
 
 const decode = (bytes: Uint8Array | null) => bytes ? new TextDecoder().decode(bytes) : ""
 
@@ -142,11 +148,123 @@ async function build(runId: string, outputDir: string, root: string) {
   if (outcome !== "verify") throw new Error(`Pilot build stopped: ${outcome}`)
 }
 
+function loadCandidate(dir: string): { file: string; identity: CandidateIdentity } {
+  const file = join(dir, "candidate.bundle")
+  const identity = JSON.parse(readFileSync(join(dir, "candidate.json"), "utf8")) as CandidateIdentity
+  if (!sameCandidate(identity, identity) || identity.digest !== digestBundle(file)) throw new Error("Pilot artifact digest mismatch")
+  return { file, identity }
+}
+
+function fetchCandidate(repo: string, file: string, branch: string, identity: CandidateIdentity) {
+  git(repo, ["bundle", "verify", file])
+  git(repo, ["fetch", "--no-tags", file, `refs/heads/${branch}`])
+  if (git(repo, ["rev-parse", "FETCH_HEAD"]).trim() !== identity.headSha) throw new Error("Pilot bundle head mismatch")
+  git(repo, ["merge-base", "--is-ancestor", identity.baseSha, identity.headSha])
+}
+
+async function verify(runId: string, dir: string, root: string) {
+  const worker = makeJobClient(runId)
+  const access = await worker.credentials()
+  const stop = () => worker.report("VERIFY", "VERIFY", { tokens: access.tokens, stop: "verify_failed" })
+  try {
+    const { file, identity } = loadCandidate(dir)
+    if (!sameCandidate(access.candidate, identity)) throw new Error("Pilot artifact is not the reported candidate")
+    const repo = checkoutTarget(root, access, runId)
+    fetchCandidate(repo, file, branchName(runId, access.taskId), identity)
+    const [architecture, holdout] = await Promise.all([worker.snapshot("architecture"), worker.snapshot("holdout")])
+    if (!architecture) throw new Error("Pilot verification has no plan")
+    const passed = await verifyCandidate({
+      actual: identity, expected: access.candidate!, architecture: decode(architecture), checks: access.run.checks, holdout: decode(holdout),
+    }, {
+      async paths(patterns) { return checkPaths(repo, identity.baseSha, identity.headSha, patterns).ok },
+      async holdout(checks) {
+        const target = join(root, "verified-app")
+        exportTree(repo, identity.headSha, target)
+        return withPilotTarget(target, resolve("eval/pilot"), access.run, async (check) => {
+          for (const item of checks) if (!await check(item, true)) return false
+          return true
+        })
+      },
+      async report(passed, candidate) {
+        if (!passed) return stop()
+        await worker.report("VERIFY", "PUBLISH", { tokens: access.tokens, candidate })
+      },
+    })
+    if (passed) {
+      console.log(`Authoritative holdout passed for ${identity.headSha}`)
+      return
+    }
+  } catch {
+    await stop().catch(() => undefined)
+  }
+  throw new Error("Pilot verify failed")
+}
+
+async function publish(runId: string, dir: string, root: string) {
+  const worker = makeJobClient(runId)
+  const { file, identity } = loadCandidate(dir)
+  const access = await worker.credentials(identity)
+  try {
+    if (!sameCandidate(access.candidate, identity)) throw new Error("Pilot artifact is not the verified candidate")
+    const repo = checkoutTarget(root, access, runId)
+    const branch = branchName(runId, access.taskId)
+    fetchCandidate(repo, file, branch, identity)
+    const architecture = await worker.snapshot("architecture")
+    if (!architecture) throw new Error("Pilot publish has no plan")
+    async function github(path: string, method = "GET", body?: object) {
+      const response = await fetch(`https://api.github.com/repos/${access.repo}${path}`, {
+        method, redirect: "error", signal: AbortSignal.timeout(20_000),
+        headers: { Authorization: `Bearer ${access.token}`, Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": githubApiVersion, "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      if (!response.ok) throw new Error(`Pilot publish GitHub operation failed (${response.status})`)
+      return response.json()
+    }
+    type RawPull = { number: number; html_url: string; state: string; head: { ref: string; sha: string; repo?: { full_name?: string } }; base: { ref: string } }
+    function pull(pr: RawPull): PilotPull {
+      if (pr.head.repo?.full_name !== access.repo) throw new Error("Pilot PR belongs to an unrelated head repo")
+      return { number: pr.number, url: pr.html_url, state: pr.state, branch: pr.head.ref, base: pr.base.ref, headSha: pr.head.sha }
+    }
+    const result = await publishCandidate({
+      actual: identity, verified: access.candidate!, branch, base: access.baseBranch, architecture: decode(architecture), checks: access.run.checks,
+    }, {
+      async paths(patterns) { return checkPaths(repo, identity.baseSha, identity.headSha, patterns).ok },
+      async inspectBranch() {
+        const ref = git(repo, ["ls-remote", "--refs", "origin", `refs/heads/${branch}`], access.token).trim()
+        return ref.split("\t")[0] || null
+      },
+      async push() { git(repo, ["push", "origin", `${identity.headSha}:refs/heads/${branch}`], access.token) },
+      async findPullRequest() {
+        const query = new URLSearchParams({ state: "all", head: `${access.repo.split("/")[0]}:${branch}`, base: access.baseBranch })
+        const results = await github(`/pulls?${query}`) as RawPull[]
+        if (results.length > 1) throw new Error("Ambiguous publish pull request")
+        return results[0] ? pull(results[0]) : null
+      },
+      async openPullRequest() {
+        return pull(await github("/pulls", "POST", {
+          title: `ShopUp task ${access.taskId}`, body: `Factory run: ${runId}\nVerified commit: ${identity.headSha}`,
+          head: branch, base: access.baseBranch, draft: false,
+        }) as RawPull)
+      },
+    })
+    await worker.publishOutcome({ headSha: result.headSha, prUrl: result.url, prNumber: result.number })
+    console.log(`Published verified commit ${result.headSha} as ${result.url}`)
+  } catch {
+    await worker.report("PUBLISH", "PUBLISH", { tokens: access.tokens, stop: "publish_failed" }).catch(() => undefined)
+    throw new Error("Pilot publish failed")
+  }
+}
+
 const [, , role, path] = process.argv
 const temp = mkdtempSync(join(tmpdir(), "dcf-pilot-"))
 try {
-  if (role !== "build" || !path) throw new Error("Usage: pilot-job.ts build <bundle-directory>")
-  await build(required("PILOT_RUN_ID"), resolve(path), temp)
+  if (!path) throw new Error("Usage: pilot-job.ts build|verify|publish <bundle-directory>")
+  const args = [required("PILOT_RUN_ID"), resolve(path), temp] as const
+  if (role === "build") await build(...args)
+  else if (role === "verify") await verify(...args)
+  else if (role === "publish") await publish(...args)
+  else throw new Error("Unknown pilot job role")
 } catch (error) {
   // Provider and Git errors may contain task bytes or other private details.
   console.error(error instanceof Error && error.message.startsWith("Pilot build stopped:")
