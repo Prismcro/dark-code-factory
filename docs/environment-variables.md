@@ -271,7 +271,7 @@ All eight non-secret variables in §4 were created. No Actions secrets.
 | F4 build workflow | Non-secret dispatch inputs; Claude via Worker credentials endpoint | not designed |
 | F4 target app `env` | Per-project registry `env:` — non-secret boot vars only | registry contract exists |
 | F5 / F6 | TBD | not designed |
-| Issue-driven demo harness | `DCF_DEMO_PROVIDER`, `DCF_DEMO_WRITER_MODEL`, `DCF_DEMO_REVIEWER_MODEL`, `DCF_DEMO_MODEL`, provider API key, `DCF_DEMO_TARGET_REPO`, target write token | Wired on factory Actions; see § Demo harness below |
+| Issue-driven demo harness (retired 2026-12-19) | `DCF_DEMO_TARGET_*`, issue-demo provider keys | removed from repo automation; see § Retired demo harness |
 
 ---
 
@@ -283,7 +283,7 @@ Per-environment (`dev`, `prod`). **Who creates:** OpenTofu bootstrap/deploy outp
 | --- | --- | --- |
 | `VERTEX_PROJECT_ID` | bootstrap | Google project for the environment |
 | `VERTEX_WIF_PROVIDER` | bootstrap | GitHub OIDC → deploy-only WIF provider (`vertex-deploy.yml`) |
-| `VERTEX_INVOKE_WIF_PROVIDER` | bootstrap | GitHub OIDC → invoke WIF provider (smoke + demo harness workflows) |
+| `VERTEX_INVOKE_WIF_PROVIDER` | bootstrap | GitHub OIDC → invoke WIF provider (`vertex-smoke.yml`) |
 | `VERTEX_DEPLOY_SERVICE_ACCOUNT` | bootstrap | CI deploy identity email |
 | `VERTEX_INVOKE_SERVICE_ACCOUNT` | bootstrap (+ deploy verify) | Runtime inference identity email |
 | `VERTEX_STATE_BUCKET` | bootstrap | Versioned OpenTofu state bucket |
@@ -291,30 +291,21 @@ Per-environment (`dev`, `prod`). **Who creates:** OpenTofu bootstrap/deploy outp
 | `VERTEX_RESPONSES_BASE_URL` | deploy | OpenAI publisher base URL metadata |
 | `DCF_DEMO_WRITER_MODEL` | deploy | `muse-ember-1.1` |
 | `DCF_DEMO_REVIEWER_MODEL` | deploy | `gemini-3.7-flash` |
-| `DCF_DEMO_PROVIDER` | activate phase only | Set to `vertex` last after smoke readback |
 
-Runbook: [docs/vertex-ai-bootstrap.md](vertex-ai-bootstrap.md).
+Runbook: [docs/vertex-ai-bootstrap.md](vertex-ai-bootstrap.md). Sync phases: `seed` → `bootstrap` → `runtime` (no provider activation variable).
 
 ---
 
-## Demo harness (issue → PR on `dcf-demo-target`)
+## Retired demo harness (issue → PR, removed 2026-12-19)
 
-Side demonstrator; not ShopUp claim. Spec: `docs/superpowers/specs/2026-12-15-issue-driven-demo-harness-design.md`.
+Not ShopUp claim. Historical spec: `docs/superpowers/specs/2026-12-15-issue-driven-demo-harness-design.md`. Gap report: [reports/shopup-first-build-gap-analysis.md](../reports/shopup-first-build-gap-analysis.md).
 
-| Name | Where | How used |
-| --- | --- | --- |
-| `DCF_DEMO_PROVIDER` | Actions env / local | `stub` \| `anthropic` \| `openai` \| `vertex` (live issue runs require `vertex`) |
-| `DCF_DEMO_WRITER_MODEL` | Actions var / local | Writer + rework model id (Anthropic default `claude-haiku-5-5`) |
-| `DCF_DEMO_REVIEWER_MODEL` | Actions var / local | Reviewer model id (Anthropic default `claude-sonnet-5-5`) |
-| `DCF_DEMO_MODEL` | Actions var / local | Shared fallback when a role var is unset |
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Actions secret | Live provider keys |
-| `DCF_DEMO_TARGET_REPO` | Actions var | e.g. `Prismcro/dcf-demo-target` (never the factory repo) |
-| `DCF_DEMO_TARGET_TOKEN` | Actions secret | Push/PR create on demo target |
-| `DCF_DEMO_REVIEW_TOKEN` | Actions secret (optional) | Formal PR reviews (must not be PR author). If unset, harness waits for foreign APPROVE (target auto-review) |
-| `DCF_DEMO_REVIEW_WAIT_MS` | Actions env (optional) | Max wait for foreign APPROVE (default `180000`) |
-| `DCF_DEMO_REVIEW_POLL_MS` | Actions env (optional) | Poll interval while waiting (default `10000`) |
-
-Operator bootstrap: [docs/demo-target.md](demo-target.md).
+| Name | Status |
+| --- | --- |
+| `DCF_DEMO_TARGET_REPO`, `DCF_DEMO_TARGET_TOKEN`, `DCF_DEMO_REVIEW_TOKEN`, `DCF_DEMO_REVIEW_WAIT_MS`, `DCF_DEMO_REVIEW_POLL_MS` | Retired with issue harness; may still exist on GitHub until operator cleanup |
+| `DCF_DEMO_PROVIDER` | No longer synced to GitHub environments; still read by `src/demo/provider.ts` for local/stub tests (`stub` default) |
+| `DCF_DEMO_WRITER_MODEL`, `DCF_DEMO_REVIEWER_MODEL`, `DCF_DEMO_MODEL` | Vertex smoke + writer library; synced via deploy/runtime (see Vertex table) |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | Not used by remaining factory Actions workflows unless reintroduced for F4 |
 
 ---
 

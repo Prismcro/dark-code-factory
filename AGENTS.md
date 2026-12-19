@@ -4,7 +4,7 @@
 
 ### Issue tracker
 
-Dual surface (narrow trial): **GitHub Issues** are the agent pickup queue for work on this factory repository; **ShopUp** board `dark-code-factory` (id 103) remains the product backlog / intake shape. See `docs/agents/issue-tracker.md` and `docs/superpowers/specs/2026-12-15-github-issues-narrow-trial-design.md`.
+**ShopUp only:** board `dark-code-factory` (id 103) is agent pickup and backlog for this repository. See `docs/agents/issue-tracker.md`. First-build gaps: `reports/shopup-first-build-gap-analysis.md`.
 
 ### Triage labels
 

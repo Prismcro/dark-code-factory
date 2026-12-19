@@ -1,18 +1,18 @@
 # Triage labels
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the label strings used for triage in this repo.
+The skills speak in terms of five canonical triage roles. On ShopUp they are **description markers**, not board columns and not the product **Ready to Build** status.
 
-| Canonical role    | Label string       | Meaning                                  |
-| ----------------- | ------------------ | ---------------------------------------- |
-| `needs-triage`    | `needs-triage`     | Maintainer needs to evaluate this issue  |
-| `needs-info`      | `needs-info`       | Waiting on reporter for more information |
-| `ready-for-agent` | `ready-for-agent`  | Fully specified, ready for an AFK agent  |
-| `ready-for-human` | `ready-for-human`  | Requires human implementation            |
-| `wontfix`         | `wontfix`           | Will not be actioned                     |
+| Canonical role    | ShopUp marker            | Meaning                                  |
+| ----------------- | ------------------------ | ---------------------------------------- |
+| `needs-triage`    | `Triage: needs-triage`   | Maintainer needs to evaluate this ticket |
+| `needs-info`      | `Triage: needs-info`     | Waiting on reporter for more information |
+| `ready-for-agent` | `Triage: ready-for-agent`| Fully specified, ready for an AFK agent  |
+| `ready-for-human` | `Triage: ready-for-human`| Requires human implementation          |
+| `wontfix`         | `Triage: wontfix`        | Will not be actioned                     |
 
 ## Where they live
 
-- **GitHub Issues** (this-repo agent queue): apply the strings as **real repository labels**. Change triage by changing labels (`gh issue edit … --add-label` / `--remove-label`).
-- **ShopUp** (product backlog): the board has no label field. Record the role as the first line of the ticket description, for example `Triage: ready-for-agent`, and change that line when the role changes.
+- **ShopUp** board 103: first line of the ticket description, for example `Triage: ready-for-agent`. Change the line when the role changes.
+- **Ready to Build** is a separate ShopUp **column** on registered product boards; it gates the future claim/dispatch loop, not agent triage on board 103.
 
-See [issue-tracker.md](issue-tracker.md) for which surface agents pick up from.
+See [issue-tracker.md](issue-tracker.md).

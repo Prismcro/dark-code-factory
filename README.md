@@ -19,11 +19,11 @@ Branch `feature/dcf-control-plane`. Tests: **55 pass**.
 | **F5 Merge switch + PR sync** | not designed | — | — |
 | **F6 Lessons** | not designed | — | — |
 
-**Agent queue (trial):** GitHub Issues on this repo — pick `ready-for-agent` ([narrow trial design](docs/superpowers/specs/2026-12-15-github-issues-narrow-trial-design.md)). **Product backlog:** ShopUp board [dark-code-factory](https://tasks.shopup.vip/boards/103) — parent [#4129](https://tasks.shopup.vip/boards/103?task=4129); slices [#4503](https://tasks.shopup.vip/boards/103?task=4503) F2 → [#4505](https://tasks.shopup.vip/boards/103?task=4505) / [#4504](https://tasks.shopup.vip/boards/103?task=4504) → [#4500](https://tasks.shopup.vip/boards/103?task=4500) → [#4501](https://tasks.shopup.vip/boards/103?task=4501) / [#4502](https://tasks.shopup.vip/boards/103?task=4502) (mirrored to Issues).
+**Agent pickup:** ShopUp board [dark-code-factory](https://tasks.shopup.vip/boards/103) — tasks with `Triage: ready-for-agent` ([tracker](docs/agents/issue-tracker.md)). **First ShopUp-triggered build gaps:** [reports/shopup-first-build-gap-analysis.md](reports/shopup-first-build-gap-analysis.md).
 
-**ASAP critical path (operational factory, non-factory targets):** F2 claim-loop remainder → registry sync / F3 → F4. The factory repo stays refused as a build target (`factory_repo`).
+**ASAP critical path (operational factory, non-factory targets):** F2 claim-loop remainder → F3 intake → F4 dispatch/build. The factory repo stays refused as a build target (`factory_repo`).
 
-**Demo harness:** label `ready-for-agent` → build/PR/review/rework on `dcf-demo-target` — [design](docs/superpowers/specs/2026-12-15-issue-driven-demo-harness-design.md), [setup](docs/demo-target.md).
+**Issue-driven demo harness:** removed 2026-12-19 ([rollback design](docs/superpowers/specs/2026-12-19-shopup-only-factory-design.md); [retired setup](docs/demo-target.md)).
 
 ## Setup
 

@@ -1,5 +1,7 @@
 # Issue-driven demo harness Implementation Plan
 
+**Superseded 2026-12-19** — implementation removed; see [2026-12-19-shopup-only-factory-design.md](../specs/2026-12-19-shopup-only-factory-design.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Demonstrable Issue → `ready-for-agent` → unattended build → PR on `dcf-demo-target` → clean-context review → bounded rework on REQUEST_CHANGES → re-review → human handoff, with pluggable LLM and Issue/PR traceability.

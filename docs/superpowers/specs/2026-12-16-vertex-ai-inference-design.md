@@ -1,6 +1,6 @@
 # Factory Vertex AI inference
 
-Status: approved on 2026-12-17.
+Status: approved on 2026-12-17. **Partial supersession 2026-12-19:** issue-driven live harness and `activate` / `DCF_DEMO_PROVIDER` GitHub sync removed; Vertex smoke/deploy unchanged. See [2026-12-19-shopup-only-factory-design.md](2026-12-19-shopup-only-factory-design.md).
 
 ## Outcome
 

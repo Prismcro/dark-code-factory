@@ -2,7 +2,7 @@
 
 Date: 2026-12-15
 
-Status: approved (trial)
+Status: **superseded 2026-12-19** — trial ended; ShopUp-only rollback: [2026-12-19-shopup-only-factory-design.md](2026-12-19-shopup-only-factory-design.md).
 
 Parent control plane: [2026-10-25-dcf-control-plane-design.md](2026-10-25-dcf-control-plane-design.md) (approved). Claim loop: [2026-11-16-claim-loop-design.md](2026-11-16-claim-loop-design.md). Agent conventions: [docs/agents/issue-tracker.md](../../agents/issue-tracker.md). If this file and the parent control-plane spec disagree on product intake, the parent wins.
 
