@@ -54,6 +54,7 @@ jobs:
           TF_VAR_project_id: ${{ vars.VERTEX_PROJECT_ID }}
           TF_VAR_environment: ${{ inputs.environment }}
           TF_VAR_invoke_service_account_email: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          TF_VAR_state_bucket: ${{ vars.VERTEX_STATE_BUCKET }}
         run: |
           tofu init -input=false \
             -backend-config="bucket=${{ vars.VERTEX_STATE_BUCKET }}" \

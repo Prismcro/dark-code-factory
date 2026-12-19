@@ -49,6 +49,10 @@ jobs:
         env:
           VERTEX_ENVIRONMENT: ${{ inputs.environment }}
           VERTEX_PROJECT_ID: ${{ vars.VERTEX_PROJECT_ID }}
+          VERTEX_INVOKE_WIF_PROVIDER: ${{ vars.VERTEX_INVOKE_WIF_PROVIDER }}
+          VERTEX_INVOKE_SERVICE_ACCOUNT: ${{ vars.VERTEX_INVOKE_SERVICE_ACCOUNT }}
+          VERTEX_LOCATION: ${{ vars.VERTEX_LOCATION }}
+          VERTEX_RESPONSES_BASE_URL: ${{ vars.VERTEX_RESPONSES_BASE_URL }}
           DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
           DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
         run: node --experimental-strip-types scripts/vertex-policy-smoke.ts
