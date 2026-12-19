@@ -36,7 +36,9 @@ jobs:
           DCF_DEMO_REVIEW_TOKEN: ${{ secrets.DCF_DEMO_REVIEW_TOKEN }}
           DCF_DEMO_TARGET_REPO: ${{ vars.DCF_DEMO_TARGET_REPO || 'Prismcro/dcf-demo-target' }}
           DCF_DEMO_PROVIDER: ${{ vars.DCF_DEMO_PROVIDER || 'stub' }}
-          DCF_DEMO_MODEL: ${{ vars.DCF_DEMO_MODEL || 'stub' }}
+          DCF_DEMO_MODEL: ${{ vars.DCF_DEMO_MODEL }}
+          DCF_DEMO_WRITER_MODEL: ${{ vars.DCF_DEMO_WRITER_MODEL }}
+          DCF_DEMO_REVIEWER_MODEL: ${{ vars.DCF_DEMO_REVIEWER_MODEL }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: node --experimental-strip-types scripts/demo-harness.ts
