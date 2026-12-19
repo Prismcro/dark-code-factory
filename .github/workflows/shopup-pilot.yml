@@ -16,7 +16,28 @@ jobs:
   build:
     environment: shopup-pilot-build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - run: |
-          echo 'The pilot build stage is not wired yet.' >&2
-          exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --ignore-scripts
+      - run: node --experimental-strip-types scripts/pilot-job.ts build "$RUNNER_TEMP/pilot-bundle"
+        env:
+          PILOT_RUN_ID: ${{ inputs.run_id }}
+          PILOT_WORKER_URL: ${{ vars.PILOT_WORKER_URL }}
+          PILOT_WRITER_MODEL: ${{ vars.PILOT_WRITER_MODEL }}
+          PILOT_REVIEWER_MODEL: ${{ vars.PILOT_REVIEWER_MODEL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-candidate
+          path: ${{ runner.temp }}/pilot-bundle/
+          if-no-files-found: error
+          retention-days: 7

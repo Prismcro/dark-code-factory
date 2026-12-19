@@ -188,7 +188,7 @@ export function createRunApi(ports: Ports) {
       if (total > project.tokenCap) {
         patch.stop = "token_cap"
         next = stage
-      } else if (fail && ["build_failed", "infra_failed", "verify_failed", "publish_failed"].includes(fail)) {
+      } else if (fail && ["build_failed", "infra_failed", "verify_failed", "publish_failed", "execution_retries_exhausted"].includes(fail)) {
         patch.stop = fail
         next = stage
       } else if (fail === "architecture_return" && stage === "CODE_REVIEW" &&

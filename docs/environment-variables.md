@@ -167,6 +167,9 @@ the registry row. Use a disposable board and repo, not board 103.
 | `PILOT_SHOPUP_BOARD_ID`, `PILOT_SHOPUP_TASK_ID` | Actual disposable ShopUp board ID and optional card ID for probing attachment bytes. |
 | `PILOT_FACTORY_OWNER`, `PILOT_FACTORY_REPO` | Approved GitHub owner and `owner/name` of the factory repository; seed only. |
 | `PILOT_FACTORY_BRANCH`, `PILOT_ACTIONS_RUN_ID` | GitHub factory default branch and optional existing pilot workflow run ID for `pilot-probe.ts github` (read-only). |
+| `PILOT_WORKER_URL` | GitHub Actions variable: the Worker HTTPS origin, identical to `oidcAudience`; build, verify and publish request audience-bound identity. |
+| `PILOT_WRITER_MODEL`, `PILOT_REVIEWER_MODEL` | GitHub `shopup-pilot-build` environment variables: enabled Anthropic model IDs. Also used by the local inference preflight. |
+| `ANTHROPIC_API_KEY` | Spend-limited Anthropic key; store in the `shopup-pilot-build` GitHub environment only. The inference preflight can use it in the operator shell. Never pass it to the target or verification job. |
 | `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` | Existing factory GitHub App credentials, supplied to the seed process without logging; verify target installation. |
 | `SUPABASE_PROJECT_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Pilot Supabase project's HTTPS origin and service role key; required only for seed `--apply`. |
 | `PILOT_TEST_DB_URL` | Disposable local Postgres database URL, used for migration/integration tests. Omit for the lightweight test run. Never use a shared database for these tests. |
@@ -189,6 +192,9 @@ permits provenance-checked fallback when the dispatch response is lost.
 two minutes; queue batches contain one task, with four retries 30 seconds apart
 and a dead-letter queue. Unstarted claims time out after 15 minutes; an
 ambiguous write remains recorded and single-flight until reconciled.
+The pilot target listens on port 3000 in an isolated Docker network. Its
+registry setup must work without network egress or real app credentials. Any
+declared service images are attached as `service-1`, `service-2`, and so on.
 
 #### `GITHUB_APP_PRIVATE_KEY`
 
