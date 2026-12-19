@@ -1,3 +1,4 @@
+import { completeAnthropic } from "../src/demo/provider.ts"
 import { createActions, createGitHubApp, githubApiVersion } from "../src/pilot/actions.ts"
 import { createShopUp } from "../src/pilot/shopup.ts"
 
@@ -8,6 +9,20 @@ function requireEnv(name: string): string {
 }
 
 async function main() {
+  if (process.argv[2] === "inference") {
+    for (const role of ["WRITER", "REVIEWER"]) {
+      const model = requireEnv(`PILOT_${role}_MODEL`)
+      const result = await completeAnthropic({ model, system: "Reply briefly.", messages: [{ role: "user", content: "Reply OK." }] })
+      if (!result.text.trim()) throw new Error(`Pilot ${role.toLowerCase()} probe got no text`)
+      const usage = result.usage as Record<string, unknown> | undefined
+      if (!Number.isSafeInteger(usage?.input_tokens) || !Number.isSafeInteger(usage?.output_tokens)) {
+        throw new Error(`Pilot ${role.toLowerCase()} probe got no token usage`)
+      }
+      console.log(JSON.stringify({ role, model, input: usage?.input_tokens, output: usage?.output_tokens,
+        cacheRead: usage?.cache_read_input_tokens ?? 0, cacheCreated: usage?.cache_creation_input_tokens ?? 0 }))
+    }
+    return
+  }
   if (process.argv[2] === "github") {
     const repo = requireEnv("PILOT_FACTORY_REPO")
     const branch = requireEnv("PILOT_FACTORY_BRANCH")
@@ -22,7 +37,7 @@ async function main() {
     }, dispatchResponseProbed: false, roleClaimsProbed: false }))
     return
   }
-  if (process.argv[2] !== "shopup") throw new Error("Usage: pilot-probe.ts shopup | github")
+  if (process.argv[2] !== "shopup") throw new Error("Usage: pilot-probe.ts shopup | github | inference")
   const boardId = requireEnv("PILOT_SHOPUP_BOARD_ID")
   if (boardId === "103") throw new Error("Board 103 is not a pilot target")
   const shop = createShopUp({

@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib"
 import { prepareCodeGenArchitecture } from "../holdout/codegen.ts"
-import { validateHoldoutCommands } from "../holdout/commands.ts"
+import { parseHoldoutLines, validateHoldoutCommands } from "../holdout/commands.ts"
 import { resolveHoldoutMarkdown } from "../holdout/markdown.ts"
 import { matchTicketFiles } from "../registry/plan.ts"
 import type { AcceptedProject, TicketRole } from "../registry/types.ts"
@@ -80,7 +80,7 @@ export function createSnapshotter(ports: SnapshotPorts) {
     if (reservation.holdout && holdoutText === null) unreadable.push("holdout")
     if (unreadable.length) return unavailable(unreadable)
     const checks = resolveHoldoutMarkdown({ attachment: holdoutText, architectureMarkdown: planText! })
-    const lines = checks.markdown.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    const lines = parseHoldoutLines(checks.markdown)
     if (!validateHoldoutCommands(lines, project.run.holdout_checks).ok) return unavailable(["holdout"])
 
     let usableGzip = false

@@ -110,11 +110,12 @@ async function completeVertex(req: CompleteRequest): Promise<CompleteResult> {
   return vertexComplete(req)
 }
 
-async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> {
+export async function completeAnthropic(req: CompleteRequest): Promise<CompleteResult> {
   const key = process.env.ANTHROPIC_API_KEY
   if (!key) throw new Error("ANTHROPIC_API_KEY required")
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
+    signal: AbortSignal.timeout(90_000),
     headers: {
       "content-type": "application/json",
       "x-api-key": key,
