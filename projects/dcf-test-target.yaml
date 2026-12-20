@@ -1,0 +1,10 @@
+board_id: "117"
+repo: Prismcro/dcf-test-target
+run:
+  setup: npm install
+  boot: npm start
+  ready:
+    path: /health
+    timeout_seconds: 30
+  checks:
+    - npm test
